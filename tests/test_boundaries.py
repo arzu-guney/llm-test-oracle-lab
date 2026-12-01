@@ -1,8 +1,9 @@
-"""Raw source execution, evaluation, and reporting still fail closed.
+"""Unstructured evaluation, reporting, and host execution still fail closed.
 
-Generation is covered by ``tests/test_generation.py``. Docker execution of a
-validated suite is covered by ``tests/test_execution.py``.
-``execute_generated_suite`` still refuses to run source on the host.
+Generation is covered by ``tests/test_generation.py``. Docker execution is
+covered by ``tests/test_execution.py``. The pilot evaluator is covered by
+``tests/test_evaluation.py``. ``evaluate_oracles`` still rejects an
+unstructured call, and ``execute_generated_suite`` still refuses the host.
 """
 
 import pytest

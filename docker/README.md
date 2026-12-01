@@ -2,7 +2,7 @@
 
 The execution command runs pytest in a container started from `docker/Dockerfile`. Building the image does not execute tests. The runner in `oracle_lab.execution` has to start the container and apply the controls below. If any required control is missing, the runner does not start the container.
 
-`execute_generated_suite` still refuses to run source in the host process. The host does not import generated tests and does not invoke pytest on them.
+`execute_generated_suite` still refuses to run source in the host process. The host does not import generated tests and does not invoke pytest on them. Pilot evaluation uses this same runner for the reference implementation and for each allow-listed fault. JUnit XML is written to a temporary directory outside the repository, mounted only at `/report`. A tmpfs would disappear when the container stops, so the report is not stored there.
 
 ## Build
 

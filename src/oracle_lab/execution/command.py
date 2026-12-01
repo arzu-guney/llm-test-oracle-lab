@@ -48,15 +48,21 @@ def build_run_argv(
     container_name: str,
     image: str,
     workspace: Path,
+    junit_dir: Path,
     memory_mb: int,
     cpus: float,
     pids_limit: int,
 ) -> list[str]:
-    """Return the docker run arguments for one staged workspace."""
-    source = workspace.resolve().as_posix()
-    if "," in source:
-        raise IsolationRefused("workspace path must not contain a comma")
-    mount = f"type=bind,src={source},dst=/work,readonly"
+    """Return the docker run arguments for one staged workspace.
+
+    Pytest writes JUnit XML under ``junit_dir``. A tmpfs would disappear when
+    the container stops, so the report is a separate directory outside the
+    repository and outside the staged sources.
+    """
+    source = _mount_source(workspace)
+    report = _mount_source(junit_dir)
+    work_mount = f"type=bind,src={source},dst=/work,readonly"
+    report_mount = f"type=bind,src={report},dst=/report"
     argv = [
         "docker",
         "run",
@@ -82,7 +88,9 @@ def build_run_argv(
         "--tmpfs",
         "/tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001",
         "--mount",
-        mount,
+        work_mount,
+        "--mount",
+        report_mount,
         "--workdir",
         "/work",
     ]
@@ -96,7 +104,7 @@ def build_run_argv(
             "pytest",
             "-p",
             "no:cacheprovider",
-            "--junitxml=/tmp/junit.xml",
+            "--junitxml=/report/junit.xml",
             "--tb=line",
             "-q",
             "/work/tests",
@@ -105,7 +113,13 @@ def build_run_argv(
     return argv
 
 
-def require_isolated_argv(argv: list[str], *, workspace: Path, repo: Path) -> None:
+def require_isolated_argv(
+    argv: list[str],
+    *,
+    workspace: Path,
+    junit_dir: Path,
+    repo: Path,
+) -> None:
     """Raise when ``argv`` could start a broader container than the contract."""
     program = Path(argv[0]).name.lower() if argv else ""
     if program not in {"docker", "docker.exe"} or len(argv) < 2 or argv[1] != "run":
@@ -145,14 +159,14 @@ def require_isolated_argv(argv: list[str], *, workspace: Path, repo: Path) -> No
         raise IsolationRefused("unexpected container name")
     if set(_values(argv, "--env")) != _ALLOWED_ENV:
         raise IsolationRefused("the sandbox command has an unexpected environment")
-    _require_mount(argv, workspace=workspace, repo=repo)
+    _require_mounts(argv, workspace=workspace, junit_dir=junit_dir, repo=repo)
     tail = _command_tail(argv)
     if len(tail) < 4 or tail[1:4] != ["python", "-m", "pytest"]:
         raise IsolationRefused("the sandbox command must run pytest on the staged tests")
     image = tail[0]
     if image.startswith("-") or not image_name_ok(image):
         raise IsolationRefused("the sandbox image name is not usable")
-    if "/work/tests" not in tail or "--junitxml=/tmp/junit.xml" not in tail:
+    if "/work/tests" not in tail or "--junitxml=/report/junit.xml" not in tail:
         raise IsolationRefused("the sandbox command does not run the staged tests")
 
 
@@ -167,29 +181,73 @@ def _values(argv: list[str], flag: str) -> list[str]:
     return [argv[index + 1] for index, item in enumerate(argv[:-1]) if item == flag]
 
 
-def _require_mount(argv: list[str], *, workspace: Path, repo: Path) -> None:
+def _mount_source(path: Path) -> str:
+    source = path.resolve().as_posix()
+    if "," in source:
+        raise IsolationRefused("a sandbox path must not contain a comma")
+    return source
+
+
+def _require_mounts(argv: list[str], *, workspace: Path, junit_dir: Path, repo: Path) -> None:
     specs = _values(argv, "--mount")
-    if len(specs) != 1:
-        raise IsolationRefused("the sandbox command must contain exactly one mount")
+    if len(specs) != 2:
+        raise IsolationRefused("the sandbox command must mount work and report only")
+    parsed = [_parse_mount(spec) for spec in specs]
+    by_dst = {fields.get("dst", ""): (fields, flags) for fields, flags in parsed}
+    if set(by_dst) != {"/work", "/report"}:
+        raise IsolationRefused("the sandbox mounts must be /work and /report")
+    _check_mount(
+        by_dst["/work"],
+        expected=workspace,
+        readonly=True,
+        repo=repo,
+        mismatch="the sandbox mount is not the staged workspace",
+    )
+    _check_mount(
+        by_dst["/report"],
+        expected=junit_dir,
+        readonly=False,
+        repo=repo,
+        mismatch="the report mount is not the junit directory",
+    )
+    staged = workspace.resolve()
+    report = junit_dir.resolve()
+    if staged == report or staged in report.parents or report in staged.parents:
+        raise IsolationRefused("the report mount must not overlap the staged workspace")
+
+
+def _parse_mount(spec: str) -> tuple[dict[str, str], set[str]]:
     fields: dict[str, str] = {}
     flags: set[str] = set()
-    for part in specs[0].split(","):
+    for part in spec.split(","):
         if "=" in part:
             key, value = part.split("=", 1)
             fields[key] = value
         else:
             flags.add(part)
+    return fields, flags
+
+
+def _check_mount(
+    parsed: tuple[dict[str, str], set[str]],
+    *,
+    expected: Path,
+    readonly: bool,
+    repo: Path,
+    mismatch: str,
+) -> None:
+    fields, flags = parsed
     source = fields.get("src", "")
     parts = PurePosixPath(source).parts
-    if fields.get("type") != "bind" or fields.get("dst") != "/work" or "readonly" not in flags:
-        raise IsolationRefused("the work mount must be a read-only bind at /work")
+    readable = "readonly" in flags
+    if fields.get("type") != "bind" or readable is not readonly:
+        raise IsolationRefused("a sandbox mount has the wrong mode")
     if ".env" in parts or any(part.startswith(".env") for part in parts):
         raise IsolationRefused("the sandbox command mounts forbidden host data")
     resolved = Path(source).resolve()
     repo_root = repo.resolve()
-    staged = workspace.resolve()
-    if resolved != staged:
-        raise IsolationRefused("the sandbox mount is not the staged workspace")
+    if resolved != expected.resolve():
+        raise IsolationRefused(mismatch)
     if resolved == repo_root or repo_root in resolved.parents or resolved in repo_root.parents:
         raise IsolationRefused("refusing to mount the repository into the sandbox")
     if "reference_oracles" in resolved.parts:

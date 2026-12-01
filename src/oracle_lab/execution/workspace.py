@@ -36,8 +36,18 @@ def load_validated_run(run_dir: Path) -> tuple[GenerationRun, GeneratedTestSuite
     return run, suite
 
 
-def stage_workspace(workspace: Path, task_id: str, suite: GeneratedTestSuite) -> None:
-    """Write the selected implementation and the generated tests into ``workspace``."""
+def stage_workspace(
+    workspace: Path,
+    task_id: str,
+    suite: GeneratedTestSuite,
+    *,
+    implementation: bytes | None = None,
+) -> None:
+    """Write one implementation and the generated tests into ``workspace``.
+
+    ``implementation`` replaces the registered reference file. The evaluator
+    uses it for an allow-listed fault variant. Callers cannot choose a path.
+    """
     try:
         relative_paths = implementation_paths(task_id)
         project = get_task(task_id).project_path
@@ -45,7 +55,10 @@ def stage_workspace(workspace: Path, task_id: str, suite: GeneratedTestSuite) ->
         raise ExecutionInputError("the suite task is not a registered public task") from None
     if len(relative_paths) != 1:
         raise ExecutionInputError("the runner stages exactly one implementation file")
-    payload = _read_implementation(relative_paths[0])
+    if implementation is not None:
+        payload = _checked_payload(implementation)
+    else:
+        payload = _read_implementation(relative_paths[0])
     module_name = Path(relative_paths[0]).name
     workspace.mkdir(parents=True, exist_ok=True)
     (workspace / module_name).write_bytes(payload)
@@ -58,6 +71,12 @@ def stage_workspace(workspace: Path, task_id: str, suite: GeneratedTestSuite) ->
     rendered = _render_tests(suite)
     (tests / "test_generated.py").write_text(rendered, encoding="utf-8")
     _reject_private_entries(workspace)
+
+
+def _checked_payload(payload: bytes) -> bytes:
+    if not payload or b"\x00" in payload or len(payload) > 200_000:
+        raise ExecutionInputError("the staged implementation is empty, unsafe, or too large")
+    return payload
 
 
 def _read_implementation(relative: str) -> bytes:

@@ -211,15 +211,20 @@ def _run(
 
 
 def test_command_requires_the_isolation_contract(tmp_path: Path) -> None:
+    work = tmp_path / "work"
+    junit = tmp_path / "junit"
+    work.mkdir()
+    junit.mkdir()
     argv = build_run_argv(
         container_name="oracle-lab-abcd1234",
         image="oracle-lab-sandbox:local",
-        workspace=tmp_path,
+        workspace=work,
+        junit_dir=junit,
         memory_mb=256,
         cpus=1,
         pids_limit=64,
     )
-    require_isolated_argv(argv, workspace=tmp_path, repo=repo_root())
+    require_isolated_argv(argv, workspace=work, junit_dir=junit, repo=repo_root())
     rendered = "\n".join(argv)
     assert "--privileged" not in argv
     assert "docker.sock" not in rendered
@@ -232,21 +237,23 @@ def test_command_requires_the_isolation_contract(tmp_path: Path) -> None:
     privileged.insert(0, "docker")
     privileged.insert(1, "run")
     with pytest.raises(IsolationRefused, match="forbidden"):
-        require_isolated_argv(privileged, workspace=tmp_path, repo=repo_root())
+        require_isolated_argv(privileged, workspace=work, junit_dir=junit, repo=repo_root())
     leaked = [*argv, "--env", f"ORACLE_LAB_LLM_API_KEY={SECRET}"]
     with pytest.raises(IsolationRefused, match="environment"):
-        require_isolated_argv(leaked, workspace=tmp_path, repo=repo_root())
+        require_isolated_argv(leaked, workspace=work, junit_dir=junit, repo=repo_root())
     with pytest.raises(IsolationRefused, match="repository"):
         require_isolated_argv(
             build_run_argv(
                 container_name="oracle-lab-abcd1234",
                 image="oracle-lab-sandbox:local",
                 workspace=repo_root(),
+                junit_dir=junit,
                 memory_mb=256,
                 cpus=1,
                 pids_limit=64,
             ),
             workspace=repo_root(),
+            junit_dir=junit,
             repo=repo_root(),
         )
 

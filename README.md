@@ -1,6 +1,6 @@
 # LLM Test Oracle Reliability Lab
 
-Status: **generation and isolated execution (0.1.0)**. A configured model can be asked for structured pytest cases. A validated suite can be run in Docker. Generated assertions have not been verified as correct. Independent oracle evaluation is not implemented. No research accuracy result is claimed. The method is not scientifically validated.
+Status: **generation, isolated execution, and a small pilot evaluator (0.1.0)**. A configured model can be asked for structured pytest cases. A validated suite can be run in Docker against the reference implementation and the registered faults. A pass on the reference does not prove an oracle is correct. Detecting a known fault is evidence only about that fault. No statistically significant result is claimed, and the method is not scientifically validated.
 
 Personal research prototype for studying a PhD direction: the reliability of test oracles that a language model writes for code. It is not an official King's College London project.
 
@@ -37,7 +37,7 @@ flowchart LR
 2. Ask the configured provider for JSON tests, using only the files selected by `generation_paths`. **Implemented** for the OpenAI chat-completions adapter.
 3. Validate the response into a `GeneratedTestSuite`. Source is parsed with `ast.parse` and is not executed. **Implemented.** A suite that validates is not a correct suite.
 4. Execute the suite in a container sandbox. **Implemented** for one Docker image. See [docker/README.md](docker/README.md). A passing run is not evidence that the assertions are correct.
-5. Compare each generated oracle with independent reference behaviour. **Not implemented.**
+5. Compare a validated suite with the reference implementation and each registered fault, inside Docker. **Implemented** as a small pilot. See [Pilot evaluation](#pilot-evaluation). A detection is not general correctness.
 6. Store an `ExperimentResult` and the raw inputs and outputs it points at. **Schema implemented. Writer not implemented.** A generation run writes its own `run.json` under `experiments/runs/`.
 
 Stages exchange these Pydantic records. They do not share a live object graph, so a later provider, runner, or evaluator can be replaced without changing the records.
@@ -49,7 +49,7 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | `src/oracle_lab/llm/` | OpenAI adapter. Returns message text and does not execute it |
 | `src/oracle_lab/generation/` | Prompt template `v1`, response checks, and artefact storage |
 | `src/oracle_lab/execution/` | Docker runner for a validated suite. Host execution of source is refused |
-| `src/oracle_lab/evaluation/` | Future comparison against reference behaviour |
+| `src/oracle_lab/evaluation/` | Pilot comparison of one suite with the reference and known faults |
 | `src/oracle_lab/reporting/` | Future preservation of raw artefacts |
 | `sample_projects/` | Public implementations under test: pricing and booking |
 | `specifications/` | Public behavioural specifications |
@@ -71,10 +71,10 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | Sample projects, specifications, and reference scenarios | Implemented |
 | Intentional faulty variants, checked by repository tests | Implemented |
 | Isolated execution of a validated suite | Implemented. Assertions are still not verified |
-| Oracle evaluation | Not implemented |
-| Experiment writer and any measured results | Not implemented |
+| Pilot fault-detection evaluation | Implemented. Counts come only from an actual run |
+| Experiment writer and any measured results | Writer not implemented. No live model result is stored in the repository |
 
-No accuracy, pass rate, or fault rate is known, because no experiment has been run.
+A suite that passes the reference implementation is not a correct oracle. A fault-detection rate from this pilot describes only the registered faults that were eligible. It is not a statistically significant result and it does not generalise to industrial systems.
 
 ## Installation
 
@@ -184,6 +184,7 @@ Build the sandbox once, then execute a saved run:
 ```bash
 docker build -t oracle-lab-sandbox:local -f docker/Dockerfile .
 python -m oracle_lab execute --run experiments/runs/<run-id>
+python -m oracle_lab evaluate --run experiments/runs/<run-id>
 ```
 
 ## Configuration
@@ -242,7 +243,7 @@ The report is a new directory, `<run-directory>/executions/<timestamp>-<token>/`
 | --- | --- |
 | `execution.json` | `TestExecutionResult`, including per-case status when JUnit XML was captured |
 | `output.log` | Capped stdout and stderr |
-| `junit.xml` | Pytest report copied out of the container, when one was written |
+| `junit.xml` | Pytest report written to a temporary directory outside the repository, when one was produced |
 
 An existing execution directory is not overwritten.
 
@@ -258,6 +259,41 @@ Exit code 0 means the sandbox reported `passed`. Exit code 1 means the sandbox r
 
 Details and the limits of the container are in [docker/README.md](docker/README.md).
 
+## Pilot evaluation
+
+`python -m oracle_lab evaluate --run <run-directory>` loads one saved suite. It runs that suite, unchanged, in Docker against the registered reference implementation, then against each registered fault for that task. The host process does not import the generated tests. Private catalogues are read only after generation, on the host, to choose an allow-listed function. The container receives the reference module with that one function appended and the public name rebound. It does not receive `scenarios.json`, `faults.json`, or the rest of the fault module.
+
+The report is a new directory, `<run-directory>/evaluations/<timestamp>-<token>/evaluation.json`. An existing evaluation directory is not overwritten. Each Docker attempt also keeps its own execution directory.
+
+| Count | Definition |
+| --- | --- |
+| Generated tests | Cases stored in the validated suite |
+| Syntactically valid tests | Cases whose source parses. Parsing does not run them |
+| Assertion-bearing tests | Cases whose function contains `assert` or `pytest.raises`. This does not prove the assertion is a meaningful oracle |
+| Reference outcomes | Per-test pass, failure, and error counts from the reference run |
+| Reference-passing tests | Tests whose reference status is `passed` |
+| Inconclusive reference tests | Tests that did not pass on the reference, including failures, errors, and missing results |
+| Known faults detected | Eligible faults for which at least one assertion-bearing test passed on the reference and failed by assertion on that fault |
+| Known faults not detected | Eligible faults that completed without such a test |
+| Known faults excluded | Faults that cannot support the comparison: infrastructure failure, timeout, or a missing fixture. A blocked reference run excludes every fault |
+| Fault-detection rate | `detected / eligible`. Undefined when no fault is eligible. Stored as that fraction, not a rounded decimal |
+
+A fault is not detected by an infrastructure error, a timeout, a syntax error, or an import error. An empty suite is refused. A suite with no assertion-shaped statement is not accepted as validation, even if pytest exits 0.
+
+`accepted_as_validation` is true only when the suite has at least one assertion-shaped statement and the reference run completed. It does not mean the oracles are correct.
+
+Exit code 0 means a report was written and the reference run completed. Exit code 2 means the run directory was unusable or the sandbox did not start. A low fault-detection rate does not by itself change the exit code.
+
+### How to read a report
+
+Read the per-fault `outcome` and the detecting test ids before the rate. The rate has a denominator: excluded faults are omitted. A reference pass only says the staged reference implementation satisfied that assertion. A detection only says this suite distinguished that one registered fault from the reference by an assertion failure. Neither observation is general correctness.
+
+The report records the run id, task, model, prompt version, generation condition, reference hash, fault ids, sandbox settings, timestamp, and the raw per-test statuses used in the counts.
+
+### Research integrity
+
+This evaluator is a small pilot instrument. It does not sample models, tasks, or faults widely enough to support a significance claim. It does not estimate how often model-written oracles are correct. It does not claim that the six registered faults represent faults in industrial systems. Counts in a report are observations of that run. If a report was not produced by running this command on a saved suite, it is not a result of this lab.
+
 ## Safety
 
 Generated model output is untrusted input.
@@ -266,7 +302,7 @@ Generated model output is untrusted input.
 - The runner requires a working Docker daemon and the local sandbox image. It disables the network, drops capabilities, sets no-new-privileges, runs as uid 10001, uses a read-only root plus a noexec tmpfs, and applies CPU, memory, process, time, and output limits. It does not mount the repository, `reference_oracles/`, secrets, or the Docker socket, and it does not use privileged mode. If one of those controls cannot be applied, it does not start the container.
 - Docker isolation reduces risk. It is not a proof that hostile code cannot escape the container. The image is not pinned to a digest.
 - Validating a test parses it with `ast.parse`. Parsing is not a security sandbox and does not make the source safe to import or execute. The generator additionally rejects imports outside a small allow-list for the selected task. That check is not a sandbox either.
-- Generated tests have not been verified as correct. A sandbox pass or fail is not an oracle-quality result. Independent oracle evaluation is not implemented. No accuracy, pass rate, or fault-detection result is claimed.
+- Generated tests are not verified as correct by parsing or by a reference pass. Fault detection is measured only for the registered faults that were eligible, and only when a test passes on the reference and fails by assertion on that fault. The result is a small pilot observation, not a statistically significant or general claim.
 - Generation tests replace the provider. Execution tests replace Docker. Neither CI job needs an API key or a daemon. A missing key, a provider error, malformed JSON, a schema failure, or a syntax failure is reported. None of those paths invent tests.
 - `.env` is gitignored. `.env.example` contains empty placeholders.
 - Do not log `ValidationError` values raised while loading settings. Pydantic includes the rejected input, and that input might be a credential.

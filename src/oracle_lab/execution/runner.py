@@ -46,8 +46,13 @@ def execute_validated_run(
     docker: SandboxDocker | None = None,
     now: datetime | None = None,
     run_token: str | None = None,
+    implementation: bytes | None = None,
 ) -> tuple[TestExecutionResult, Path]:
-    """Execute ``run_dir`` in Docker and return the report plus its path."""
+    """Execute ``run_dir`` in Docker and return the report plus its path.
+
+    ``implementation``, when set, is the only module body staged in place of
+    the reference file. The command line does not accept it.
+    """
     run, suite = load_validated_run(run_dir)
     active = settings if settings is not None else load_settings()
     client = docker if docker is not None else DockerCli()
@@ -82,7 +87,11 @@ def execute_validated_run(
         )
         return _persist(report_dir, result, secret, output=None), report_dir / "execution.json"
 
-    workspace = Path(tempfile.mkdtemp(prefix="oracle-lab-exec-"))
+    root = Path(tempfile.mkdtemp(prefix="oracle-lab-exec-"))
+    workspace = root / "work"
+    junit_dir = root / "junit"
+    workspace.mkdir()
+    junit_dir.mkdir()
     output: ContainerOutput | None = None
     cases: list[TestCaseExecution] = []
     started_at: datetime | None = None
@@ -90,16 +99,17 @@ def execute_validated_run(
     reason: str | None = None
     isolation = False
     try:
-        stage_workspace(workspace, run.task_id, suite)
+        stage_workspace(workspace, run.task_id, suite, implementation=implementation)
         argv = build_run_argv(
             container_name=container_name,
             image=active.sandbox_image,
             workspace=workspace,
+            junit_dir=junit_dir,
             memory_mb=active.sandbox_memory_mb,
             cpus=active.sandbox_cpus,
             pids_limit=active.sandbox_pids_limit,
         )
-        require_isolated_argv(argv, workspace=workspace, repo=repo_root())
+        require_isolated_argv(argv, workspace=workspace, junit_dir=junit_dir, repo=repo_root())
         started_at = created_at
         clock = time.monotonic()
         output = client.run(
@@ -108,8 +118,8 @@ def execute_validated_run(
             container_name=container_name,
         )
         duration = min(time.monotonic() - clock, 3600)
-        junit_path = report_dir / "junit.xml"
-        if client.copy_out(container_name, "/tmp/junit.xml", junit_path):
+        junit_path = _junit_file(client, container_name, junit_dir, report_dir)
+        if junit_path is not None:
             cases = parse_junit(junit_path.read_text(encoding="utf-8"), suite)
         if output.returncode == 125:
             cases = []
@@ -124,7 +134,7 @@ def execute_validated_run(
         raise
     finally:
         client.remove(container_name)
-        shutil.rmtree(workspace, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
 
     if output is None:
         status = ExecutionStatus.SANDBOX_UNAVAILABLE
@@ -152,6 +162,23 @@ def execute_validated_run(
         isolation=isolation,
     )
     return _persist(report_dir, result, secret, output=output), report_dir / "execution.json"
+
+
+def _junit_file(
+    client: SandboxDocker,
+    container_name: str,
+    junit_dir: Path,
+    report_dir: Path,
+) -> Path | None:
+    """Return the JUnit file, preferring the host directory pytest wrote."""
+    captured = junit_dir / "junit.xml"
+    if not captured.is_file():
+        client.copy_out(container_name, "/report/junit.xml", captured)
+    if not captured.is_file():
+        return None
+    saved = report_dir / "junit.xml"
+    saved.write_text(captured.read_text(encoding="utf-8"), encoding="utf-8")
+    return saved
 
 
 def format_execution_summary(result: TestExecutionResult, *, task_id: str, output: Path) -> str:

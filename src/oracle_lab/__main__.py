@@ -5,8 +5,10 @@ Examples::
     python -m oracle_lab generate --task ecommerce --condition specification_only
     python -m oracle_lab generate --task booking --condition specification_only
     python -m oracle_lab execute --run experiments/runs/<run-id>
+    python -m oracle_lab evaluate --run experiments/runs/<run-id>
 
-``execute`` runs pytest in Docker. It does not run generated tests on the host.
+``execute`` and ``evaluate`` run pytest in Docker. They do not run generated
+tests on the host.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from oracle_lab.evaluation import evaluate_validated_run, format_pilot_summary
 from oracle_lab.execution import execute_validated_run, format_execution_summary
 from oracle_lab.execution.errors import ExecutionInputError
 from oracle_lab.execution.workspace import load_validated_run
@@ -38,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
         return _generate(args.task, args.condition)
     if args.command == "execute":
         return _execute(args.run)
+    if args.command == "evaluate":
+        return _evaluate(args.run)
     parser.error("a command is required")
 
 
@@ -80,6 +85,20 @@ def _execute(run: str) -> int:
     return 1
 
 
+def _evaluate(run: str) -> int:
+    run_dir = Path(run)
+    try:
+        report, destination = evaluate_validated_run(run_dir)
+    except ExecutionInputError as exc:
+        print(f"Evaluation: not run\n{exc}", file=sys.stderr)
+        return 2
+    shown = _display_output(run_dir, destination, Path(run))
+    print(format_pilot_summary(report, shown.as_posix()))
+    if report.reference_status == ExecutionStatus.SANDBOX_UNAVAILABLE.value:
+        return 2
+    return 0
+
+
 def _display_output(run_dir: Path, report: Path, requested: Path) -> Path:
     try:
         relative = report.resolve().relative_to(run_dir.resolve())
@@ -114,6 +133,15 @@ def _parser() -> argparse.ArgumentParser:
         help="run a validated suite inside the Docker sandbox",
     )
     execute.add_argument(
+        "--run",
+        required=True,
+        help="Directory containing run.json and suite.json from a generation run.",
+    )
+    evaluate = subcommands.add_parser(
+        "evaluate",
+        help="compare a validated suite with the reference and known faults",
+    )
+    evaluate.add_argument(
         "--run",
         required=True,
         help="Directory containing run.json and suite.json from a generation run.",
