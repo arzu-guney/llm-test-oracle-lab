@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 1. Load a `ProgrammingTask`: a small Python project path plus a specification path. Two public tasks are available from `oracle_lab.tasks.public_tasks`.
-2. Ask the configured provider for JSON tests, using only the files selected by `generation_paths`. **Implemented** for the OpenAI chat-completions adapter.
+2. Ask the configured provider for JSON tests, using only the files selected by `generation_paths`. **Implemented** for the OpenAI and Gemini adapters.
 3. Validate the response into a `GeneratedTestSuite`. Source is parsed with `ast.parse` and is not executed. **Implemented.** A suite that validates is not a correct suite.
 4. Execute the suite in a container sandbox. **Implemented** for one Docker image. See [docker/README.md](docker/README.md). A passing run is not evidence that the assertions are correct.
 5. Compare a validated suite with the reference implementation and each registered fault, inside Docker. **Implemented** as a small pilot. See [Pilot evaluation](#pilot-evaluation). A detection is not general correctness.
@@ -46,7 +46,7 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | --- | --- |
 | `src/oracle_lab/models.py` | Record contract and validation rules |
 | `src/oracle_lab/config.py` | Environment configuration, with secrets excluded from snapshots |
-| `src/oracle_lab/llm/` | OpenAI adapter. Returns message text and does not execute it |
+| `src/oracle_lab/llm/` | OpenAI and Gemini adapters. Both return message text and do not execute it |
 | `src/oracle_lab/generation/` | Prompt template `v1`, response checks, and artefact storage |
 | `src/oracle_lab/execution/` | Docker runner for a validated suite. Host execution of source is refused |
 | `src/oracle_lab/evaluation/` | Pilot comparison of one suite with the reference and known faults |
@@ -177,7 +177,18 @@ python -m oracle_lab generate --task ecommerce --condition specification_only
 python -m oracle_lab generate --task booking --condition specification_only
 ```
 
-`gpt-4.1-mini` is one model id you can choose. It is not a fixed experimental constant. The selected model must accept structured JSON output. If it does not, the command fails and does not invent tests.
+`gpt-4.1-mini` is one OpenAI model id you can choose. It is not a fixed experimental constant. The selected model must accept structured JSON output. If it does not, the command fails and does not invent tests.
+
+Gemini uses the same commands. Set the provider and a model id explicitly. The model id is the one shown for your key in [Google AI Studio](https://aistudio.google.com/). This lab does not select a model, and it does not replace a rejected or rate-limited model with another one.
+
+```powershell
+$env:ORACLE_LAB_LLM_PROVIDER = "gemini"
+$env:ORACLE_LAB_LLM_MODEL = "<model id from Google AI Studio>"
+$env:ORACLE_LAB_LLM_API_KEY = "<your Gemini Developer API key>"
+python -m oracle_lab generate --task ecommerce --condition specification_only
+```
+
+Use a key from the Gemini Developer API, not a Vertex AI or billed Google Cloud project, when you want the call to stay on that API. The adapter sets Vertex off and does not retry a rate limit. A quota error stops the run. Whether that key is on a free tier is decided by the Google account, not by this repository.
 
 Build the sandbox once, then execute a saved run:
 
@@ -193,7 +204,7 @@ Settings use the `ORACLE_LAB_` prefix. See `.env.example`. There is no settings 
 
 | Variable | Role |
 | --- | --- |
-| `ORACLE_LAB_LLM_PROVIDER` | Must be `openai` for a live run. Tests leave it `unset` |
+| `ORACLE_LAB_LLM_PROVIDER` | `openai` or `gemini` for a live run. Tests leave it `unset` |
 | `ORACLE_LAB_LLM_MODEL` | Model id sent to the provider. Required for a live run |
 | `ORACLE_LAB_LLM_API_KEY` | Read from the environment only. Never written to artefacts |
 | `ORACLE_LAB_LLM_BASE_URL` | Optional `http` or `https` endpoint, with no embedded credentials |
@@ -211,7 +222,7 @@ Settings use the `ORACLE_LAB_` prefix. See `.env.example`. There is no settings 
 
 ## Generation pipeline
 
-`python -m oracle_lab generate` loads the task, selects a condition, builds prompt template `v1`, and calls the OpenAI adapter with a JSON schema. The schema names the same fields as `GeneratedTestCase`. Local validation is stricter than that schema: identifiers, sizes, one function per test, `ast.parse`, and the task's public API.
+`python -m oracle_lab generate` loads the task, selects a condition, builds prompt template `v1`, and calls the configured adapter with the same JSON schema. The schema names the same fields as `GeneratedTestCase`. Local validation is stricter than that schema: identifiers, sizes, one function per test, `ast.parse`, and the task's public API. OpenAI receives the schema as `response_format`. Gemini receives it as structured JSON. Neither adapter drops the schema and retries without it.
 
 The two conditions differ only by the files placed in the prompt:
 
@@ -312,7 +323,7 @@ Generated model output is untrusted input.
 
 - **Src layout.** `oracle_lab` is imported from `src` so tests exercise the package rather than a loose script.
 - **Records are the API.** Each stage's package is independently replaceable. Unfinished stages fail closed instead of returning an empty success.
-- **The OpenAI SDK is confined to the adapter.** CI installs it with the package. Tests inject a fake client, so CI does not need an API key.
+- **Provider SDKs are confined to the adapters.** CI installs them with the package. Tests inject a fake client, so CI does not need an API key or a network call. Gemini is forced onto the Developer API, with retries disabled, and is not a fallback for OpenAI.
 - **Raw artefacts stay files.** Provenance stores paths and a prompt version, not the prompt body or the provider payload, so a validated record is not a place to hide a key.
 - **Isolation is a recorded claim, not a default.** `isolation_enforced` defaults to false and the schema rejects the claim when the sandbox contract is missing or the attempt did not run.
 - **Paths in records are repository-relative.** Parent segments and absolute paths are rejected so a record cannot point outside the tree by accident.

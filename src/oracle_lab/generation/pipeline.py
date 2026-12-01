@@ -21,9 +21,9 @@ from oracle_lab.generation.validate import (
     parse_cases,
     response_format,
 )
-from oracle_lab.llm import complete_text, scrub_secret
+from oracle_lab.llm import complete_text, require_provider_settings, scrub_secret
 from oracle_lab.llm.errors import GenerationFailed, GenerationValidationError, ProviderError
-from oracle_lab.llm.openai_adapter import CompletionClient, require_openai_settings
+from oracle_lab.llm.openai_adapter import CompletionClient
 from oracle_lab.models import GenerationProvenance
 from oracle_lab.tasks import GenerationCondition, get_task
 
@@ -48,7 +48,7 @@ def generate_test_suite(
     selected = _coerce_condition(condition)
     programming_task = get_task(task)
     active_settings = settings if settings is not None else load_settings()
-    secret = require_openai_settings(active_settings)
+    secret = require_provider_settings(active_settings)
     messages = build_messages(programming_task.task_id, selected)
     prompt = _render_prompt(messages)
     if secret in prompt:
