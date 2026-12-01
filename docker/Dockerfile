@@ -1,28 +1,17 @@
-# Sandbox image skeleton.
+# Sandbox image for `python -m oracle_lab execute`.
 #
-# Building this image does not isolate test execution. There is no runner,
-# and this file does not copy or execute generated tests.
-#
-# A future runner, which does not exist yet, must start a container from
-# this image with at least:
-#   --network=none
-#   --read-only
-#   --cap-drop=ALL
-#   --security-opt no-new-privileges
-#   --memory=<limit>
-#   --pids-limit=<limit>
-#   a non-root user (the image already defines uid 10001)
-#   a tmpfs only for the writable work directory the runner creates
-#   no Docker socket and no host credentials mounted
-#
+# This image installs pytest and defines uid 10001. It does not copy the
+# repository, the sample projects, or generated tests. The runner applies
+# network, capability, read-only, and resource limits when it starts a
+# container. Building the image does not by itself execute any tests.
 # See docker/README.md.
 
 FROM python:3.11-slim
 
-RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin sandbox
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin sandbox \
+    && pip install --no-cache-dir "pytest==8.3.5"
 
 USER sandbox
 WORKDIR /home/sandbox
 
-# Placeholder process. It does not import project code or generated tests.
-CMD ["python", "-c", "print('sandbox image skeleton; test execution is not implemented')"]
+CMD ["python", "-c", "print('oracle-lab sandbox ready; the runner supplies the command')"]

@@ -138,6 +138,18 @@ def public_tasks() -> tuple[ProgrammingTask, ...]:
     return tuple(item.task for item in _TASKS.values())
 
 
+def implementation_paths(task_id: str) -> tuple[str, ...]:
+    """Return the one public implementation file staged for an execution.
+
+    The path comes from the task registry, not from a generated suite.
+    Reference catalogues are not included.
+    """
+    paths = _TASKS[resolve_task_id(task_id)].implementation_paths
+    for path in paths:
+        _require_public_file(path)
+    return paths
+
+
 def generation_paths(
     task_id: str,
     condition: GenerationCondition = GenerationCondition.SPECIFICATION_ONLY,

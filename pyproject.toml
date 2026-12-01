@@ -38,6 +38,9 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = "-q"
+markers = [
+    "integration: requires Docker and the local sandbox image",
+]
 
 [tool.ruff]
 target-version = "py311"

@@ -1,38 +1,42 @@
-# Sandbox design skeleton
+# Sandbox
 
-Status: **not implemented**. Nothing in this directory executes generated tests, and building the image does not produce a safe runner.
+The execution command runs pytest in a container started from `docker/Dockerfile`. Building the image does not execute tests. The runner in `oracle_lab.execution` has to start the container and apply the controls below. If any required control is missing, the runner does not start the container.
 
-Generated Python is untrusted. The host process must not import it, compile it with `exec`, or run it under pytest on the developer machine. `oracle_lab.execution.execute_generated_suite` raises `NotImplementedError` for that reason.
+`execute_generated_suite` still refuses to run source in the host process. The host does not import generated tests and does not invoke pytest on them.
 
-## What the skeleton image does
+## Build
 
-`docker/Dockerfile`:
+From the repository root:
 
-- starts from `python:3.11-slim`
-- creates a non-root user, uid `10001`, with a non-login shell
-- sets that user and a home working directory
-- runs a fixed print statement
+```bash
+docker build -t oracle-lab-sandbox:local -f docker/Dockerfile .
+```
 
-It does not copy the repository, install the sample projects, or define an entrypoint that accepts test code.
+The image installs pytest and creates uid `10001`. It does not copy this repository.
 
-## Contract a future runner has to enforce
+## Controls the runner applies
 
-The image cannot apply several of the required controls by itself. The runner must supply them at container start:
-
-| Control | Required runtime setting |
+| Control | How it is applied |
 | --- | --- |
-| No network | `--network=none` |
-| Read-only root filesystem | `--read-only`, plus a tmpfs only for the runner's work directory |
-| Dropped capabilities | `--cap-drop=ALL` |
+| No network | `--network none` |
+| Read-only root | `--read-only` |
+| Dropped capabilities | `--cap-drop ALL` |
 | No privilege escalation | `--security-opt no-new-privileges` |
-| Memory and CPU limits | `--memory` and `--cpus` |
-| Process-count limit | `--pids-limit` |
-| Non-root user | user `10001` (already the image default) |
-| No host trust | no Docker socket, no `.env`, no credential mounts |
-| Wall-clock limit | enforced by the runner, which must kill the container |
+| Non-root user | `--user 10001:10001` |
+| Memory | `--memory` and `--memory-swap` set to the same limit |
+| CPU | `--cpus` |
+| Process count | `--pids-limit` |
+| Temporary files | a `noexec` tmpfs at `/tmp` owned by uid 10001 |
+| Staged files | one read-only bind of a temporary workspace at `/work` |
+| Wall clock | the host kills the container when the timeout elapses |
+| Output size | captured streams are capped and a larger stream stops the container |
 
-`SandboxLimits` and `TestExecutionResult.isolation_enforced` in `oracle_lab.models` record whether a future run met the network, read-only root, and non-root parts of this contract. The foundation code never sets `isolation_enforced` to true.
+The command is an argument list. It is not a shell string. The container environment is a fixed list: `PYTHONPATH`, bytecode suppression, pytest plugin autoload disabled, and `HOME`/`TMPDIR` on the tmpfs. The API key is not passed in.
 
-## Image tag
+The workspace contains the selected implementation file and the generated tests. It does not contain `reference_oracles/`, host secrets, or the Docker socket. The repository itself is not mounted.
 
-The base image is not pinned to a digest yet. Digest pinning is a later hardening step, not a claim that isolation already works.
+## What isolation does not guarantee
+
+A container is a risk reduction, not a proof that hostile Python cannot escape it. The image is not pinned to a digest. The host Docker daemon is trusted. Generated assertions can still be wrong: a passing container only means those assertions agreed with the staged implementation.
+
+`TestExecutionResult.isolation_enforced` is true only after a container was started with the contract and the status is a real run (`passed`, `failed`, `error`, or `timed_out`). `sandbox_unavailable` never claims isolation.

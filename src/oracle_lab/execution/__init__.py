@@ -1,27 +1,24 @@
 """Execution of generated tests.
 
-Status: not implemented. This package does not run untrusted Python.
-
-Generated tests are untrusted input. A future runner must execute them only
-inside the sandbox described in ``docker/README.md``: network disabled,
-resource limits, a non-root user, and a read-only root filesystem. Building
-the skeleton image does not provide that runner.
-
-``execute_generated_suite`` fails closed so a missing runner cannot fall
-through to the host interpreter.
+``execute_generated_suite`` refuses to run source on the host. Validated
+suites are executed only by ``execute_validated_run``, which stages a narrow
+workspace and asks Docker to run pytest. This process does not import the
+generated tests.
 """
+
+from oracle_lab.execution.runner import execute_validated_run, format_execution_summary
 
 
 def execute_generated_suite(*_args: object, **_kwargs: object) -> None:
-    """Refuse to execute generated tests.
+    """Refuse to execute generated tests on the host.
 
     Arguments are ignored. In particular, test source passed here is not
     compiled or run.
     """
     raise NotImplementedError(
-        "Isolated test execution is not implemented. "
-        "Refusing to execute untrusted tests on the host."
+        "Refusing to execute untrusted tests on the host. "
+        "Use the execute command to run a validated suite in Docker."
     )
 
 
-__all__ = ["execute_generated_suite"]
+__all__ = ["execute_generated_suite", "execute_validated_run", "format_execution_summary"]

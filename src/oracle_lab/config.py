@@ -37,6 +37,8 @@ _REDACTED_KEYS = (
     "sandbox_image",
     "sandbox_timeout_seconds",
     "sandbox_memory_mb",
+    "sandbox_cpus",
+    "sandbox_pids_limit",
     "sandbox_network_disabled",
 )
 
@@ -76,6 +78,8 @@ class Settings(BaseSettings):
     sandbox_image: str = Field(default="oracle-lab-sandbox:local", min_length=1, max_length=256)
     sandbox_timeout_seconds: int = Field(default=30, gt=0, le=300)
     sandbox_memory_mb: int = Field(default=256, gt=0, le=4096)
+    sandbox_cpus: float = Field(default=1, gt=0, le=4)
+    sandbox_pids_limit: int = Field(default=64, gt=0, le=256)
     sandbox_network_disabled: bool = True
 
     @field_validator("llm_api_key", "llm_temperature", "llm_seed", mode="before")
@@ -124,6 +128,8 @@ class Settings(BaseSettings):
             "sandbox_image": self.sandbox_image,
             "sandbox_timeout_seconds": str(self.sandbox_timeout_seconds),
             "sandbox_memory_mb": str(self.sandbox_memory_mb),
+            "sandbox_cpus": f"{self.sandbox_cpus:g}",
+            "sandbox_pids_limit": str(self.sandbox_pids_limit),
             "sandbox_network_disabled": str(self.sandbox_network_disabled).lower(),
         }
         if tuple(snapshot) != _REDACTED_KEYS:

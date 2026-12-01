@@ -165,8 +165,9 @@ class OracleKind(StrEnum):
 class ExecutionStatus(StrEnum):
     """Outcome of an execution attempt.
 
-    ``NOT_RUN`` is the honest status for this foundation build. Later runners
-    may record the other values. None of them are produced automatically.
+    ``FAILED`` means pytest reported a test failure inside the sandbox.
+    ``SANDBOX_UNAVAILABLE`` means the sandbox did not run the tests. Those
+    outcomes are not interchangeable. ``NOT_RUN`` means no attempt was recorded.
     """
 
     NOT_RUN = "not_run"
@@ -433,11 +434,12 @@ class GeneratedTestSuite(BaseModel):
 
 
 class SandboxLimits(BaseModel):
-    """Limits a future container run is expected to declare.
+    """Limits recorded for one sandbox attempt.
 
-    Recording these values does not apply them. ``TestExecutionResult`` may
-    claim ``isolation_enforced`` only when network is disabled, the root is
-    read-only, and the process user is non-root.
+    Storing the limits does not prove a container ran. ``TestExecutionResult``
+    may claim ``isolation_enforced`` only when the network is disabled, the
+    root is read-only, the user is non-root, capabilities are dropped, and
+    no-new-privileges is set.
     """
 
     model_config = _FROZEN
@@ -448,6 +450,11 @@ class SandboxLimits(BaseModel):
     pids_limit: int = Field(default=64, gt=0, le=256, description="Process-count ceiling.")
     read_only_root: bool = Field(description="Whether the container root filesystem is read-only.")
     run_as_non_root: bool = Field(description="Whether the container user is non-root.")
+    cpus: float = Field(default=1, gt=0, le=4, description="CPU ceiling passed to the container.")
+    dropped_capabilities: bool = Field(
+        default=True, description="Whether all Linux capabilities are dropped."
+    )
+    no_new_privileges: bool = Field(default=True, description="Whether no-new-privileges is set.")
     image: str = Field(
         min_length=1, max_length=256, description="Image name the runner intended to use."
     )
@@ -501,8 +508,8 @@ class TestExecutionResult(BaseModel):
 
     ``isolation_enforced`` defaults to false. It may be true only when a
     sandbox contract is attached and the status is an actual run status
-    (not ``not_run`` or ``sandbox_unavailable``). This foundation build has
-    no runner, so it never produces a true value on its own.
+    (not ``not_run`` or ``sandbox_unavailable``). ``failed`` means pytest
+    reported a test failure. ``sandbox_unavailable`` means the tests did not run.
     """
 
     __test__: ClassVar[bool] = False
@@ -529,6 +536,16 @@ class TestExecutionResult(BaseModel):
         default=False,
         description="True only if a runner actually enforced the sandbox contract.",
     )
+    exit_code: int | None = Field(
+        default=None, ge=0, le=255, description="Container exit code, if one was observed."
+    )
+    duration_seconds: float | None = Field(
+        default=None, ge=0, le=3600, description="Wall-clock seconds for the container run."
+    )
+    stdout_excerpt: str = Field(default="", description="Bounded stdout from the sandbox process.")
+    stderr_excerpt: str = Field(
+        default="", description="Bounded stderr or the reason the run stopped."
+    )
 
     @field_validator("execution_id", "suite_id")
     @classmethod
@@ -542,6 +559,11 @@ class TestExecutionResult(BaseModel):
             return None
         return _aware_datetime(value)
 
+    @field_validator("stdout_excerpt", "stderr_excerpt")
+    @classmethod
+    def execution_excerpts(cls, value: str) -> str:
+        return _bounded_text(value, MAX_EXCERPT_CHARS)
+
     @model_validator(mode="after")
     def isolation_claim_matches_contract(self) -> Self:
         not_executed = {ExecutionStatus.NOT_RUN, ExecutionStatus.SANDBOX_UNAVAILABLE}
@@ -554,10 +576,17 @@ class TestExecutionResult(BaseModel):
         sandbox = self.sandbox
         if sandbox is None:
             raise ValueError("isolation_enforced requires sandbox limits")
-        if not (sandbox.network_disabled and sandbox.read_only_root and sandbox.run_as_non_root):
+        contract = (
+            sandbox.network_disabled
+            and sandbox.read_only_root
+            and sandbox.run_as_non_root
+            and sandbox.dropped_capabilities
+            and sandbox.no_new_privileges
+        )
+        if not contract:
             raise ValueError(
                 "isolation_enforced requires network disabled, a read-only root, "
-                "and a non-root user"
+                "a non-root user, dropped capabilities, and no-new-privileges"
             )
         return self
 

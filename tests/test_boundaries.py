@@ -1,7 +1,8 @@
-"""Execution, evaluation, and reporting still fail closed.
+"""Raw source execution, evaluation, and reporting still fail closed.
 
-Generation is covered by ``tests/test_generation.py``. It validates provider
-text and does not execute it.
+Generation is covered by ``tests/test_generation.py``. Docker execution of a
+validated suite is covered by ``tests/test_execution.py``.
+``execute_generated_suite`` still refuses to run source on the host.
 """
 
 import pytest

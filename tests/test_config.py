@@ -19,6 +19,8 @@ ENV_KEYS = (
     "ORACLE_LAB_SANDBOX_IMAGE",
     "ORACLE_LAB_SANDBOX_TIMEOUT_SECONDS",
     "ORACLE_LAB_SANDBOX_MEMORY_MB",
+    "ORACLE_LAB_SANDBOX_CPUS",
+    "ORACLE_LAB_SANDBOX_PIDS_LIMIT",
     "ORACLE_LAB_SANDBOX_NETWORK_DISABLED",
 )
 
@@ -90,6 +92,8 @@ def test_api_key_is_omitted_from_logs_and_snapshots(
         "sandbox_image",
         "sandbox_timeout_seconds",
         "sandbox_memory_mb",
+        "sandbox_cpus",
+        "sandbox_pids_limit",
         "sandbox_network_disabled",
     }
 

@@ -1,18 +1,23 @@
-"""Command line for allow-listed test generation.
+"""Command line for allow-listed generation and isolated execution.
 
 Examples::
 
     python -m oracle_lab generate --task ecommerce --condition specification_only
     python -m oracle_lab generate --task booking --condition specification_only
+    python -m oracle_lab execute --run experiments/runs/<run-id>
 
-The command does not execute the generated tests.
+``execute`` runs pytest in Docker. It does not run generated tests on the host.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
+from oracle_lab.execution import execute_validated_run, format_execution_summary
+from oracle_lab.execution.errors import ExecutionInputError
+from oracle_lab.execution.workspace import load_validated_run
 from oracle_lab.generation import format_summary, generate_test_suite
 from oracle_lab.generation.records import GenerationRun
 from oracle_lab.llm.errors import (
@@ -21,21 +26,28 @@ from oracle_lab.llm.errors import (
     MissingCredentialsError,
     ProviderError,
 )
+from oracle_lab.models import ExecutionStatus
 from oracle_lab.tasks import GenerationCondition
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the generation command and return a process status code."""
+    """Run one command and return a process status code."""
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.command != "generate":
-        parser.error("a command is required")
+    if args.command == "generate":
+        return _generate(args.task, args.condition)
+    if args.command == "execute":
+        return _execute(args.run)
+    parser.error("a command is required")
+
+
+def _generate(task: str, condition: str) -> int:
     try:
-        run = generate_test_suite(args.task, args.condition)
+        run = generate_test_suite(task, condition)
     except GenerationFailed as exc:
-        run = exc.run
-        if isinstance(run, GenerationRun):
-            print(format_summary(run))
+        failed = exc.run
+        if isinstance(failed, GenerationRun):
+            print(format_summary(failed))
         print(str(exc), file=sys.stderr)
         return 1
     except (
@@ -51,10 +63,35 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _execute(run: str) -> int:
+    run_dir = Path(run)
+    try:
+        result, report = execute_validated_run(run_dir)
+        loaded, _suite = load_validated_run(run_dir)
+    except ExecutionInputError as exc:
+        print(f"Execution: not run\n{exc}", file=sys.stderr)
+        return 2
+    shown = _display_output(run_dir, report, Path(run))
+    print(format_execution_summary(result, task_id=loaded.task_id, output=shown))
+    if result.status is ExecutionStatus.PASSED:
+        return 0
+    if result.status is ExecutionStatus.SANDBOX_UNAVAILABLE:
+        return 2
+    return 1
+
+
+def _display_output(run_dir: Path, report: Path, requested: Path) -> Path:
+    try:
+        relative = report.resolve().relative_to(run_dir.resolve())
+    except ValueError:
+        return Path(report.name)
+    return Path(requested.as_posix()) / Path(relative.as_posix())
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m oracle_lab",
-        description="Generate structured pytest cases from public task context.",
+        description="Generate tests and execute a validated suite in Docker.",
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
     generate = subcommands.add_parser(
@@ -71,6 +108,15 @@ def _parser() -> argparse.ArgumentParser:
         default=GenerationCondition.SPECIFICATION_ONLY.value,
         choices=[item.value for item in GenerationCondition],
         help="Context allow-list. The default is specification_only.",
+    )
+    execute = subcommands.add_parser(
+        "execute",
+        help="run a validated suite inside the Docker sandbox",
+    )
+    execute.add_argument(
+        "--run",
+        required=True,
+        help="Directory containing run.json and suite.json from a generation run.",
     )
     return parser
 

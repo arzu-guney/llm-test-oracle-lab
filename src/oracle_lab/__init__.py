@@ -3,9 +3,9 @@
 Research package for generating, and later executing and evaluating,
 unit-test oracles produced by a language model.
 
-This version can ask a configured model for structured tests and validate
-the response. It does not run generated tests or score oracles. Importing
-the package does not call a model.
+This version can ask a configured model for structured tests and can ask
+Docker to run a validated suite. Importing the package does not call a model
+or start a container. It does not score oracles.
 """
 
 from oracle_lab.models import (

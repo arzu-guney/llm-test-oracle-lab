@@ -1,6 +1,6 @@
 # LLM Test Oracle Reliability Lab
 
-Status: **test generation from allow-listed context (0.1.0)**. A configured model can be asked for structured pytest cases. Those cases are validated and stored. They have not been verified as correct. Test execution is not implemented. Independent oracle evaluation is not implemented. No research accuracy result is claimed. The method is not scientifically validated.
+Status: **generation and isolated execution (0.1.0)**. A configured model can be asked for structured pytest cases. A validated suite can be run in Docker. Generated assertions have not been verified as correct. Independent oracle evaluation is not implemented. No research accuracy result is claimed. The method is not scientifically validated.
 
 Personal research prototype for studying a PhD direction: the reliability of test oracles that a language model writes for code. It is not an official King's College London project.
 
@@ -36,7 +36,7 @@ flowchart LR
 1. Load a `ProgrammingTask`: a small Python project path plus a specification path. Two public tasks are available from `oracle_lab.tasks.public_tasks`.
 2. Ask the configured provider for JSON tests, using only the files selected by `generation_paths`. **Implemented** for the OpenAI chat-completions adapter.
 3. Validate the response into a `GeneratedTestSuite`. Source is parsed with `ast.parse` and is not executed. **Implemented.** A suite that validates is not a correct suite.
-4. Execute the suite in a container sandbox. **Not implemented.** See [docker/README.md](docker/README.md).
+4. Execute the suite in a container sandbox. **Implemented** for one Docker image. See [docker/README.md](docker/README.md). A passing run is not evidence that the assertions are correct.
 5. Compare each generated oracle with independent reference behaviour. **Not implemented.**
 6. Store an `ExperimentResult` and the raw inputs and outputs it points at. **Schema implemented. Writer not implemented.** A generation run writes its own `run.json` under `experiments/runs/`.
 
@@ -48,7 +48,7 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | `src/oracle_lab/config.py` | Environment configuration, with secrets excluded from snapshots |
 | `src/oracle_lab/llm/` | OpenAI adapter. Returns message text and does not execute it |
 | `src/oracle_lab/generation/` | Prompt template `v1`, response checks, and artefact storage |
-| `src/oracle_lab/execution/` | Future isolated runner. The current function refuses to run code |
+| `src/oracle_lab/execution/` | Docker runner for a validated suite. Host execution of source is refused |
 | `src/oracle_lab/evaluation/` | Future comparison against reference behaviour |
 | `src/oracle_lab/reporting/` | Future preservation of raw artefacts |
 | `sample_projects/` | Public implementations under test: pricing and booking |
@@ -58,7 +58,7 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | `src/oracle_lab/fixtures.py` | Schema for reference scenarios and known faults |
 | `experiments/` | Reserved for protocols and preserved raw files |
 | `results/` | Reserved for result indexes. Contents are gitignored |
-| `docker/` | Image skeleton and the isolation contract the runner does not enforce yet |
+| `docker/` | Sandbox image. The runner applies isolation flags at container start |
 
 ## Current implementation status
 
@@ -70,7 +70,7 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | LLM generation from the allow-list | Implemented. Assertions are not verified |
 | Sample projects, specifications, and reference scenarios | Implemented |
 | Intentional faulty variants, checked by repository tests | Implemented |
-| Test execution, including container isolation | Not implemented |
+| Isolated execution of a validated suite | Implemented. Assertions are still not verified |
 | Oracle evaluation | Not implemented |
 | Experiment writer and any measured results | Not implemented |
 
@@ -144,7 +144,7 @@ python -m ruff format --check .
 python -m pytest
 ```
 
-`python -m pytest` runs the foundation tests, the deterministic reference checks, and the generation tests. The generation tests use a fake provider. They do not call a model and they do not need an API key.
+`python -m pytest` runs the foundation tests, the reference checks, and the generation and execution tests. Those tests use a fake provider and a fake Docker client. They do not call a model, need an API key, or require Docker. An optional integration test runs only when the sandbox image is already available.
 
 A live generation run needs the variables below and writes a new directory under `experiments/runs/`. That directory is gitignored.
 
@@ -156,6 +156,35 @@ python -m oracle_lab generate --task booking --condition specification_and_imple
 ```
 
 `ecommerce` and `booking` are aliases for `ecommerce-pricing` and `booking-validation`. The command prints the task, model, condition, number of cases, output directory, and validation status. `validated` means the response matched the schema. It does not mean the tests are correct. A provider or schema failure still leaves `run.json`, returns exit code 1, and does not invent a suite.
+
+PowerShell, without writing the key into a file:
+
+```powershell
+$env:ORACLE_LAB_LLM_PROVIDER = "openai"
+$env:ORACLE_LAB_LLM_MODEL = "gpt-4.1-mini"
+$env:ORACLE_LAB_LLM_API_KEY = "<your key>"
+python -m oracle_lab generate --task ecommerce --condition specification_only
+python -m oracle_lab generate --task booking --condition specification_only
+```
+
+Unix:
+
+```bash
+export ORACLE_LAB_LLM_PROVIDER=openai
+export ORACLE_LAB_LLM_MODEL=gpt-4.1-mini
+export ORACLE_LAB_LLM_API_KEY="<your key>"
+python -m oracle_lab generate --task ecommerce --condition specification_only
+python -m oracle_lab generate --task booking --condition specification_only
+```
+
+`gpt-4.1-mini` is one model id you can choose. It is not a fixed experimental constant. The selected model must accept structured JSON output. If it does not, the command fails and does not invent tests.
+
+Build the sandbox once, then execute a saved run:
+
+```bash
+docker build -t oracle-lab-sandbox:local -f docker/Dockerfile .
+python -m oracle_lab execute --run experiments/runs/<run-id>
+```
 
 ## Configuration
 
@@ -170,6 +199,12 @@ Settings use the `ORACLE_LAB_` prefix. See `.env.example`. There is no settings 
 | `ORACLE_LAB_LLM_TEMPERATURE` | Optional sampling temperature from 0 to 2. Blank means omit it |
 | `ORACLE_LAB_LLM_SEED` | Optional non-negative seed. Blank means omit it |
 | `ORACLE_LAB_EXPERIMENTS_DIR` | Relative directory for run artefacts. Default `experiments` |
+| `ORACLE_LAB_SANDBOX_IMAGE` | Local image tag. Default `oracle-lab-sandbox:local` |
+| `ORACLE_LAB_SANDBOX_TIMEOUT_SECONDS` | Wall-clock limit, 1 to 300. Default 30 |
+| `ORACLE_LAB_SANDBOX_MEMORY_MB` | Memory ceiling. Default 256 |
+| `ORACLE_LAB_SANDBOX_CPUS` | CPU ceiling. Default 1 |
+| `ORACLE_LAB_SANDBOX_PIDS_LIMIT` | Process ceiling. Default 64 |
+| `ORACLE_LAB_SANDBOX_NETWORK_DISABLED` | Must stay `true`. A `false` value refuses to start a container |
 
 `Settings.redacted_snapshot()` is the mapping stored on a generation run and allowed on an `ExperimentResult`. It records whether a key is configured. It does not record the key. `model_dump()` also excludes the key field.
 
@@ -197,15 +232,42 @@ If the configured key appears in text that would be stored, the stored copy repl
 
 Parsing uses `ast.parse`. That is a syntax check. It does not import, compile, or execute the generated source, and it does not make an assertion true.
 
+## Isolated execution
+
+`python -m oracle_lab execute --run <run-directory>` loads `suite.json` and `run.json`. It copies the task's registered implementation and the generated test source into a temporary directory, then starts the sandbox image. The host process does not import those files and does not run pytest on them.
+
+The report is a new directory, `<run-directory>/executions/<timestamp>-<token>/`:
+
+| File | Contents |
+| --- | --- |
+| `execution.json` | `TestExecutionResult`, including per-case status when JUnit XML was captured |
+| `output.log` | Capped stdout and stderr |
+| `junit.xml` | Pytest report copied out of the container, when one was written |
+
+An existing execution directory is not overwritten.
+
+| Status | Meaning |
+| --- | --- |
+| `passed` | Pytest exited 0. The assertions agreed with the staged implementation. They were not checked against the private reference catalogue |
+| `failed` | Pytest reported a test failure, usually exit code 1. This is a genuine failure, not a Docker error |
+| `error` | The container ran, but pytest did not produce a clean pass or failure |
+| `timed_out` | The runner killed the container at the time limit |
+| `sandbox_unavailable` | Docker did not run the tests. `isolation_enforced` is false |
+
+Exit code 0 means the sandbox reported `passed`. Exit code 1 means the sandbox ran and the suite did not pass. Exit code 2 means the run directory was unusable or the sandbox was unavailable.
+
+Details and the limits of the container are in [docker/README.md](docker/README.md).
+
 ## Safety
 
 Generated model output is untrusted input.
 
-- Do not execute generated Python on the host. `execute_generated_suite` raises `NotImplementedError` and does not compile or run its arguments.
-- A future runner must start the sandbox image with network disabled, memory and process limits, a non-root user, a read-only root filesystem, dropped capabilities, and no mounted credentials or Docker socket. The Dockerfile only creates that user and prints a placeholder. It is not the runner.
+- Do not execute generated Python on the host. `execute_generated_suite` raises `NotImplementedError` and does not compile or run its arguments. The `execute` command is the path that runs a validated suite, and only inside Docker.
+- The runner requires a working Docker daemon and the local sandbox image. It disables the network, drops capabilities, sets no-new-privileges, runs as uid 10001, uses a read-only root plus a noexec tmpfs, and applies CPU, memory, process, time, and output limits. It does not mount the repository, `reference_oracles/`, secrets, or the Docker socket, and it does not use privileged mode. If one of those controls cannot be applied, it does not start the container.
+- Docker isolation reduces risk. It is not a proof that hostile code cannot escape the container. The image is not pinned to a digest.
 - Validating a test parses it with `ast.parse`. Parsing is not a security sandbox and does not make the source safe to import or execute. The generator additionally rejects imports outside a small allow-list for the selected task. That check is not a sandbox either.
-- Generated tests have not been verified as correct. Test execution is not implemented. Independent oracle evaluation is not implemented. No accuracy, pass rate, or fault-detection result is claimed.
-- The provider adapter is the only network client. Generation tests replace it. A missing key, a provider error, malformed JSON, a schema failure, or a syntax failure is reported. None of those paths invent tests.
+- Generated tests have not been verified as correct. A sandbox pass or fail is not an oracle-quality result. Independent oracle evaluation is not implemented. No accuracy, pass rate, or fault-detection result is claimed.
+- Generation tests replace the provider. Execution tests replace Docker. Neither CI job needs an API key or a daemon. A missing key, a provider error, malformed JSON, a schema failure, or a syntax failure is reported. None of those paths invent tests.
 - `.env` is gitignored. `.env.example` contains empty placeholders.
 - Do not log `ValidationError` values raised while loading settings. Pydantic includes the rejected input, and that input might be a credential.
 - Experiment snapshots reject secret-like keys and values that use common credential prefixes. Rejection errors do not echo the value. Raw prompts and raw responses are file paths, not fields on the suite.
