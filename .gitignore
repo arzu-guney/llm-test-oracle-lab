@@ -1,0 +1,38 @@
+# Secrets and local environment. .env.example is the only env file that is tracked.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python build and caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Test, lint, and coverage caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.log
+
+# Future experiment artifacts. The directory itself stays via results/.gitkeep.
+results/**
+!results/.gitkeep
+
+# Editor and OS files
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local container overrides
+docker-compose.override.yml
