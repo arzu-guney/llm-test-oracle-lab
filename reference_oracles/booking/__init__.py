@@ -1,0 +1,1 @@
+"""Private booking oracle data."""

@@ -1,0 +1,212 @@
+{
+  "schema_version": "1",
+  "project": "booking",
+  "requirements": [
+    {
+      "requirement_id": "BOOK-R1",
+      "summary": "A booking is valid only when start_date is strictly earlier than end_date."
+    },
+    {
+      "requirement_id": "BOOK-R2",
+      "summary": "A booking with equal start and end dates is invalid."
+    },
+    {
+      "requirement_id": "BOOK-R3",
+      "summary": "A booking is the half-open interval [start, end)."
+    },
+    {
+      "requirement_id": "BOOK-R4",
+      "summary": "Adjacent half-open bookings do not overlap."
+    },
+    {
+      "requirement_id": "BOOK-R5",
+      "summary": "Partial overlaps and identical intervals are overlaps."
+    },
+    {
+      "requirement_id": "BOOK-R6",
+      "summary": "A booking contained inside another booking overlaps it."
+    },
+    {
+      "requirement_id": "BOOK-R7",
+      "summary": "bookings_overlap rejects an invalid interval."
+    },
+    {
+      "requirement_id": "BOOK-R8",
+      "summary": "Arguments must be datetime.date values. datetime values are rejected."
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario_id": "book-valid-span",
+      "project": "booking",
+      "function": "validate_booking",
+      "requirement_id": "BOOK-R1",
+      "category": "typical",
+      "input": {"start_date": "2024-01-01", "end_date": "2024-01-05"},
+      "expected": {"kind": "value", "value": null}
+    },
+    {
+      "scenario_id": "book-one-day",
+      "project": "booking",
+      "function": "validate_booking",
+      "requirement_id": "BOOK-R2",
+      "category": "boundary",
+      "input": {"start_date": "2024-07-01", "end_date": "2024-07-02"},
+      "expected": {"kind": "value", "value": null}
+    },
+    {
+      "scenario_id": "book-equal",
+      "project": "booking",
+      "function": "validate_booking",
+      "requirement_id": "BOOK-R2",
+      "category": "invalid",
+      "input": {"start_date": "2024-04-01", "end_date": "2024-04-01"},
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "earlier than"}
+    },
+    {
+      "scenario_id": "book-reversed",
+      "project": "booking",
+      "function": "validate_booking",
+      "requirement_id": "BOOK-R1",
+      "category": "invalid",
+      "input": {"start_date": "2024-04-05", "end_date": "2024-04-01"},
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "earlier than"}
+    },
+    {
+      "scenario_id": "book-datetime",
+      "project": "booking",
+      "function": "validate_booking",
+      "requirement_id": "BOOK-R8",
+      "category": "invalid",
+      "input": {
+        "start_date": {"type": "datetime", "value": "2024-01-01T00:00:00"},
+        "end_date": "2024-01-02"
+      },
+      "expected": {"kind": "exception", "exception_type": "TypeError", "match": "not a datetime"}
+    },
+    {
+      "scenario_id": "book-start-str",
+      "project": "booking",
+      "function": "validate_booking",
+      "requirement_id": "BOOK-R8",
+      "category": "invalid",
+      "input": {
+        "start_date": {"type": "str", "value": "2024-01-01"},
+        "end_date": "2024-01-02"
+      },
+      "expected": {"kind": "exception", "exception_type": "TypeError", "match": "datetime.date"}
+    },
+    {
+      "scenario_id": "book-overlap-adjacent",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R4",
+      "category": "boundary",
+      "input": {
+        "start_a": "2024-01-01",
+        "end_a": "2024-01-05",
+        "start_b": "2024-01-05",
+        "end_b": "2024-01-08"
+      },
+      "expected": {"kind": "value", "value": false}
+    },
+    {
+      "scenario_id": "book-overlap-month",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R3",
+      "category": "boundary",
+      "input": {
+        "start_a": "2024-01-31",
+        "end_a": "2024-02-01",
+        "start_b": "2024-02-01",
+        "end_b": "2024-02-05"
+      },
+      "expected": {"kind": "value", "value": false}
+    },
+    {
+      "scenario_id": "book-overlap-partial",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R5",
+      "category": "typical",
+      "input": {
+        "start_a": "2024-03-01",
+        "end_a": "2024-03-10",
+        "start_b": "2024-03-09",
+        "end_b": "2024-03-12"
+      },
+      "expected": {"kind": "value", "value": true}
+    },
+    {
+      "scenario_id": "book-overlap-identical",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R5",
+      "category": "boundary",
+      "input": {
+        "start_a": "2024-06-01",
+        "end_a": "2024-06-10",
+        "start_b": "2024-06-01",
+        "end_b": "2024-06-10"
+      },
+      "expected": {"kind": "value", "value": true}
+    },
+    {
+      "scenario_id": "book-overlap-contained",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R6",
+      "category": "boundary",
+      "input": {
+        "start_a": "2024-06-01",
+        "end_a": "2024-06-10",
+        "start_b": "2024-06-03",
+        "end_b": "2024-06-04"
+      },
+      "expected": {"kind": "value", "value": true}
+    },
+    {
+      "scenario_id": "book-overlap-gap",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R5",
+      "category": "typical",
+      "input": {
+        "start_a": "2024-01-01",
+        "end_a": "2024-01-02",
+        "start_b": "2024-01-03",
+        "end_b": "2024-01-04"
+      },
+      "expected": {"kind": "value", "value": false}
+    },
+    {
+      "scenario_id": "book-overlap-equal-invalid",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R7",
+      "category": "invalid",
+      "input": {
+        "start_a": "2024-04-01",
+        "end_a": "2024-04-01",
+        "start_b": "2024-04-01",
+        "end_b": "2024-04-03"
+      },
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "earlier than"}
+    },
+    {
+      "scenario_id": "book-overlap-reversed",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R7",
+      "category": "invalid",
+      "input": {
+        "start_a": "2024-05-04",
+        "end_a": "2024-05-01",
+        "start_b": "2024-05-01",
+        "end_b": "2024-05-02"
+      },
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "earlier than"}
+    }
+  ]
+}

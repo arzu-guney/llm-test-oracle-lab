@@ -1,0 +1,104 @@
+{
+  "schema_version": "1",
+  "project": "booking",
+  "faults": [
+    {
+      "fault_id": "BOOK-F1",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R4",
+      "summary": "Treats adjacent half-open bookings as overlapping by using a closed comparison at the shared endpoint.",
+      "entrypoint": "overlap_counts_adjacent",
+      "distinguishing_scenario_id": "book-overlap-adjacent",
+      "checks": [
+        {
+          "scenario_id": "book-overlap-adjacent",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": true}
+        },
+        {
+          "scenario_id": "book-overlap-month",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": true}
+        },
+        {
+          "scenario_id": "book-overlap-contained",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "book-overlap-partial",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "book-overlap-gap",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "book-overlap-equal-invalid",
+          "agrees_with_reference": true
+        }
+      ]
+    },
+    {
+      "fault_id": "BOOK-F2",
+      "project": "booking",
+      "function": "validate_booking",
+      "requirement_id": "BOOK-R2",
+      "summary": "Accepts a booking whose start date equals its end date. A reversed interval is still rejected, and datetime values are still rejected.",
+      "entrypoint": "validate_allows_equal_dates",
+      "distinguishing_scenario_id": "book-equal",
+      "checks": [
+        {
+          "scenario_id": "book-equal",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": null}
+        },
+        {
+          "scenario_id": "book-reversed",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "book-valid-span",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "book-datetime",
+          "agrees_with_reference": true
+        }
+      ]
+    },
+    {
+      "fault_id": "BOOK-F3",
+      "project": "booking",
+      "function": "bookings_overlap",
+      "requirement_id": "BOOK-R6",
+      "summary": "Misses an overlap when one booking is contained inside the other. Identical intervals are also reported as non-overlapping. Partial overlaps and adjacent bookings keep the reference result.",
+      "entrypoint": "overlap_misses_containment",
+      "distinguishing_scenario_id": "book-overlap-contained",
+      "checks": [
+        {
+          "scenario_id": "book-overlap-contained",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": false}
+        },
+        {
+          "scenario_id": "book-overlap-identical",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": false}
+        },
+        {
+          "scenario_id": "book-overlap-partial",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "book-overlap-adjacent",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "book-overlap-gap",
+          "agrees_with_reference": true
+        }
+      ]
+    }
+  ]
+}

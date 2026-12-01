@@ -1,0 +1,247 @@
+{
+  "schema_version": "1",
+  "project": "ecommerce",
+  "requirements": [
+    {
+      "requirement_id": "ECOM-R1",
+      "summary": "A 10% discount applies only when the order subtotal is strictly greater than 100.00."
+    },
+    {
+      "requirement_id": "ECOM-R2",
+      "summary": "A subtotal of 100.00 or less receives a discount of 0.00."
+    },
+    {
+      "requirement_id": "ECOM-R3",
+      "summary": "The discount is computed from the order subtotal, not from each item separately."
+    },
+    {
+      "requirement_id": "ECOM-R4",
+      "summary": "A negative price or subtotal is invalid."
+    },
+    {
+      "requirement_id": "ECOM-R5",
+      "summary": "An empty order has a total of 0.00."
+    },
+    {
+      "requirement_id": "ECOM-R6",
+      "summary": "Discount amounts are rounded half-up to two decimal places."
+    },
+    {
+      "requirement_id": "ECOM-R7",
+      "summary": "Non-Decimal, non-finite, and over-precise money inputs are rejected."
+    },
+    {
+      "requirement_id": "ECOM-R8",
+      "summary": "prices must be a sequence of Decimal values."
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario_id": "ecom-discount-0",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R2",
+      "category": "boundary",
+      "input": {"subtotal": "0.00"},
+      "expected": {"kind": "value", "value": "0.00"}
+    },
+    {
+      "scenario_id": "ecom-discount-80",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R2",
+      "category": "boundary",
+      "input": {"subtotal": "80.00"},
+      "expected": {"kind": "value", "value": "0.00"}
+    },
+    {
+      "scenario_id": "ecom-discount-100",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R2",
+      "category": "boundary",
+      "input": {"subtotal": "100.00"},
+      "expected": {"kind": "value", "value": "0.00"}
+    },
+    {
+      "scenario_id": "ecom-discount-100-01",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R1",
+      "category": "boundary",
+      "input": {"subtotal": "100.01"},
+      "expected": {"kind": "value", "value": "10.00"}
+    },
+    {
+      "scenario_id": "ecom-discount-200",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R1",
+      "category": "boundary",
+      "input": {"subtotal": "200.00"},
+      "expected": {"kind": "value", "value": "20.00"}
+    },
+    {
+      "scenario_id": "ecom-discount-100-05",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R6",
+      "category": "typical",
+      "input": {"subtotal": "100.05"},
+      "expected": {"kind": "value", "value": "10.01"}
+    },
+    {
+      "scenario_id": "ecom-discount-negative",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R4",
+      "category": "invalid",
+      "input": {"subtotal": "-0.01"},
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "negative"}
+    },
+    {
+      "scenario_id": "ecom-discount-scale",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R7",
+      "category": "invalid",
+      "input": {"subtotal": {"type": "decimal", "value": "100.001"}},
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "decimal places"}
+    },
+    {
+      "scenario_id": "ecom-discount-nan",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R7",
+      "category": "invalid",
+      "input": {"subtotal": {"type": "decimal_nan"}},
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "finite"}
+    },
+    {
+      "scenario_id": "ecom-discount-int",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R7",
+      "category": "invalid",
+      "input": {"subtotal": {"type": "int", "value": "100"}},
+      "expected": {"kind": "exception", "exception_type": "TypeError", "match": "Decimal"}
+    },
+    {
+      "scenario_id": "ecom-total-empty",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R5",
+      "category": "boundary",
+      "input": {"prices": []},
+      "expected": {"kind": "value", "value": "0.00"}
+    },
+    {
+      "scenario_id": "ecom-total-0",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R2",
+      "category": "boundary",
+      "input": {"prices": ["0.00"]},
+      "expected": {"kind": "value", "value": "0.00"}
+    },
+    {
+      "scenario_id": "ecom-total-80",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R2",
+      "category": "boundary",
+      "input": {"prices": ["80.00"]},
+      "expected": {"kind": "value", "value": "80.00"}
+    },
+    {
+      "scenario_id": "ecom-total-100",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R2",
+      "category": "boundary",
+      "input": {"prices": ["100.00"]},
+      "expected": {"kind": "value", "value": "100.00"}
+    },
+    {
+      "scenario_id": "ecom-total-100-01",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R1",
+      "category": "boundary",
+      "input": {"prices": ["50.00", "50.01"]},
+      "expected": {"kind": "value", "value": "90.01"}
+    },
+    {
+      "scenario_id": "ecom-total-200",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R1",
+      "category": "boundary",
+      "input": {"prices": ["200.00"]},
+      "expected": {"kind": "value", "value": "180.00"}
+    },
+    {
+      "scenario_id": "ecom-total-100-05",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R6",
+      "category": "typical",
+      "input": {"prices": ["100.05"]},
+      "expected": {"kind": "value", "value": "90.04"}
+    },
+    {
+      "scenario_id": "ecom-total-60-60",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R3",
+      "category": "boundary",
+      "input": {"prices": ["60.00", "60.00"]},
+      "expected": {"kind": "value", "value": "108.00"}
+    },
+    {
+      "scenario_id": "ecom-total-80-30",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R3",
+      "category": "typical",
+      "input": {"prices": ["80.00", "30.00"]},
+      "expected": {"kind": "value", "value": "99.00"}
+    },
+    {
+      "scenario_id": "ecom-total-30-80",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R3",
+      "category": "typical",
+      "input": {"prices": ["30.00", "80.00"]},
+      "expected": {"kind": "value", "value": "99.00"}
+    },
+    {
+      "scenario_id": "ecom-total-negative",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R4",
+      "category": "invalid",
+      "input": {"prices": ["10.00", "-1.00"]},
+      "expected": {"kind": "exception", "exception_type": "ValueError", "match": "negative"}
+    },
+    {
+      "scenario_id": "ecom-total-not-sequence",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R8",
+      "category": "invalid",
+      "input": {"prices": {"type": "str", "value": "10.00"}},
+      "expected": {"kind": "exception", "exception_type": "TypeError", "match": "sequence"}
+    },
+    {
+      "scenario_id": "ecom-total-none",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R8",
+      "category": "invalid",
+      "input": {"prices": {"type": "none"}},
+      "expected": {"kind": "exception", "exception_type": "TypeError", "match": "sequence"}
+    }
+  ]
+}

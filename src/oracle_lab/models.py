@@ -20,6 +20,9 @@ Limits:
 
 ``ast.parse`` only builds a syntax tree. It does not execute the source.
 Accepting a ``GeneratedTestCase`` does not make that source safe to run.
+
+Reference scenarios for the sample projects are a separate contract in
+``oracle_lab.fixtures``. They are not generated-test results.
 """
 
 from __future__ import annotations

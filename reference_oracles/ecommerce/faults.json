@@ -1,0 +1,78 @@
+{
+  "schema_version": "1",
+  "project": "ecommerce",
+  "faults": [
+    {
+      "fault_id": "ECOM-F1",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R1",
+      "summary": "Applies a 20% discount to the order subtotal instead of 10%. The threshold and the per-order scope stay the same.",
+      "entrypoint": "discount_rate_20",
+      "distinguishing_scenario_id": "ecom-total-200",
+      "checks": [
+        {
+          "scenario_id": "ecom-total-200",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": "160.00"}
+        },
+        {
+          "scenario_id": "ecom-total-100",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "ecom-total-empty",
+          "agrees_with_reference": true
+        }
+      ]
+    },
+    {
+      "fault_id": "ECOM-F2",
+      "project": "ecommerce",
+      "function": "calculate_discount",
+      "requirement_id": "ECOM-R2",
+      "summary": "Applies the 10% discount when the subtotal is greater than or equal to 100.00, instead of only when it is strictly greater.",
+      "entrypoint": "discount_inclusive_threshold",
+      "distinguishing_scenario_id": "ecom-discount-100",
+      "checks": [
+        {
+          "scenario_id": "ecom-discount-100",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": "10.00"}
+        },
+        {
+          "scenario_id": "ecom-discount-80",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "ecom-discount-200",
+          "agrees_with_reference": true
+        }
+      ]
+    },
+    {
+      "fault_id": "ECOM-F3",
+      "project": "ecommerce",
+      "function": "calculate_order_total",
+      "requirement_id": "ECOM-R3",
+      "summary": "Discounts each item with the 10% rule and sums those item totals, instead of discounting the order subtotal once.",
+      "entrypoint": "order_total_per_item",
+      "distinguishing_scenario_id": "ecom-total-60-60",
+      "checks": [
+        {
+          "scenario_id": "ecom-total-60-60",
+          "agrees_with_reference": false,
+          "faulty_output": {"kind": "value", "value": "120.00"}
+        },
+        {
+          "scenario_id": "ecom-total-200",
+          "agrees_with_reference": true
+        },
+        {
+          "scenario_id": "ecom-total-100",
+          "agrees_with_reference": true
+        }
+      ]
+    }
+  ]
+}

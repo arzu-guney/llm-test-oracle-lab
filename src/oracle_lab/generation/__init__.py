@@ -5,6 +5,12 @@ Status: not implemented.
 The planned stage will ask the provider adapter for structured output and
 validate it into ``GeneratedTestSuite``. Validation parses Python. It does
 not execute it.
+
+When that stage is built, its prompt may include only the paths returned by
+``oracle_lab.tasks.generation_paths``. The default condition is
+``specification_only``. Reference scenarios, expected outputs, and fault
+descriptions are not on that allow-list. The implementation source is included
+only when the caller explicitly selects ``specification_and_implementation``.
 """
 
 
