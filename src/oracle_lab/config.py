@@ -27,6 +27,8 @@ LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 _REDACTED_KEYS = (
     "llm_provider",
     "llm_model",
+    "llm_temperature",
+    "llm_seed",
     "llm_base_url",
     "llm_key_configured",
     "log_level",
@@ -64,6 +66,8 @@ class Settings(BaseSettings):
 
     llm_provider: str = Field(default="unset", min_length=1, max_length=64)
     llm_model: str = Field(default="", max_length=128)
+    llm_temperature: float | None = Field(default=None, ge=0, le=2)
+    llm_seed: int | None = Field(default=None, ge=0)
     llm_api_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
     llm_base_url: str | None = None
     log_level: LogLevel = "INFO"
@@ -74,9 +78,9 @@ class Settings(BaseSettings):
     sandbox_memory_mb: int = Field(default=256, gt=0, le=4096)
     sandbox_network_disabled: bool = True
 
-    @field_validator("llm_api_key", mode="before")
+    @field_validator("llm_api_key", "llm_temperature", "llm_seed", mode="before")
     @classmethod
-    def blank_api_key_is_absent(cls, value: object) -> object:
+    def blank_optional_is_absent(cls, value: object) -> object:
         if isinstance(value, str) and value.strip() == "":
             return None
         return value
@@ -110,6 +114,8 @@ class Settings(BaseSettings):
         snapshot = {
             "llm_provider": self.llm_provider,
             "llm_model": self.llm_model,
+            "llm_temperature": "" if self.llm_temperature is None else str(self.llm_temperature),
+            "llm_seed": "" if self.llm_seed is None else str(self.llm_seed),
             "llm_base_url": self.llm_base_url or "",
             "llm_key_configured": str(key_present).lower(),
             "log_level": self.log_level,

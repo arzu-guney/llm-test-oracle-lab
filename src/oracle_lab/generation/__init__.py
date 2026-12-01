@@ -1,25 +1,15 @@
 """Generation of unit tests from a programming task and a behavioural specification.
 
-Status: not implemented.
+The generator reads only the files selected by ``generation_paths``, asks the
+configured provider for JSON, and validates that JSON into a
+``GeneratedTestSuite``. Parsing a test does not execute it. A validated suite
+is not a claim that its assertions are correct.
 
-The planned stage will ask the provider adapter for structured output and
-validate it into ``GeneratedTestSuite``. Validation parses Python. It does
-not execute it.
-
-When that stage is built, its prompt may include only the paths returned by
-``oracle_lab.tasks.generation_paths``. The default condition is
-``specification_only``. Reference scenarios, expected outputs, and fault
-descriptions are not on that allow-list. The implementation source is included
-only when the caller explicitly selects ``specification_and_implementation``.
+Execution and oracle evaluation are separate packages and are not invoked here.
 """
 
+from oracle_lab.generation.pipeline import generate_test_suite
+from oracle_lab.generation.prompt import PROMPT_VERSION
+from oracle_lab.generation.records import format_summary
 
-def generate_test_suite(*_args: object, **_kwargs: object) -> None:
-    """Refuse to generate tests until the provider adapter exists.
-
-    Arguments are ignored. No prompt is built and no model is called.
-    """
-    raise NotImplementedError("LLM test generation is not implemented.")
-
-
-__all__ = ["generate_test_suite"]
+__all__ = ["PROMPT_VERSION", "format_summary", "generate_test_suite"]

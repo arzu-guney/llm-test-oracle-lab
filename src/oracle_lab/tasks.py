@@ -105,6 +105,34 @@ _TASKS = {
 }
 
 
+_ALIASES = {
+    "ecommerce": "ecommerce-pricing",
+    "booking": "booking-validation",
+}
+
+
+def repo_root() -> Path:
+    """Return the repository root that contains the allow-listed task files."""
+    return _REPO_ROOT
+
+
+def resolve_task_id(name: str) -> str:
+    """Return the canonical task id for a public name or alias.
+
+    ``ecommerce`` and ``booking`` are command aliases. Unknown names raise
+    ``KeyError``.
+    """
+    candidate = _ALIASES.get(name, name)
+    if candidate not in _TASKS:
+        raise KeyError(name)
+    return candidate
+
+
+def get_task(name: str) -> ProgrammingTask:
+    """Return one public task by id or alias."""
+    return _TASKS[resolve_task_id(name)].task
+
+
 def public_tasks() -> tuple[ProgrammingTask, ...]:
     """Return the public task records in a stable order."""
     return tuple(item.task for item in _TASKS.values())

@@ -20,6 +20,7 @@ classifiers = [
     "Topic :: Software Development :: Testing",
 ]
 dependencies = [
+    "openai>=1.40",
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
 ]

@@ -1,12 +1,14 @@
-"""The unfinished stages fail closed and do not pretend to produce results."""
+"""Execution, evaluation, and reporting still fail closed.
+
+Generation is covered by ``tests/test_generation.py``. It validates provider
+text and does not execute it.
+"""
 
 import pytest
 
 from oracle_lab import ProgrammingTask, __version__
 from oracle_lab.evaluation import evaluate_oracles
 from oracle_lab.execution import execute_generated_suite
-from oracle_lab.generation import generate_test_suite
-from oracle_lab.llm import complete
 from oracle_lab.reporting import write_experiment_record
 
 
@@ -17,7 +19,7 @@ def test_package_exports_the_foundation_contract() -> None:
 
 @pytest.mark.parametrize(
     "function",
-    [complete, generate_test_suite, evaluate_oracles, write_experiment_record],
+    [evaluate_oracles, write_experiment_record],
 )
 def test_unimplemented_stages_raise(function: object) -> None:
     with pytest.raises(NotImplementedError):

@@ -9,6 +9,8 @@ from oracle_lab.models import ExperimentResult
 ENV_KEYS = (
     "ORACLE_LAB_LLM_PROVIDER",
     "ORACLE_LAB_LLM_MODEL",
+    "ORACLE_LAB_LLM_TEMPERATURE",
+    "ORACLE_LAB_LLM_SEED",
     "ORACLE_LAB_LLM_API_KEY",
     "ORACLE_LAB_LLM_BASE_URL",
     "ORACLE_LAB_LOG_LEVEL",
@@ -53,8 +55,12 @@ def test_environment_overrides_are_read(clean_env: None, monkeypatch: pytest.Mon
 
 def test_blank_api_key_is_absent(clean_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ORACLE_LAB_LLM_API_KEY", "  ")
+    monkeypatch.setenv("ORACLE_LAB_LLM_TEMPERATURE", " ")
+    monkeypatch.setenv("ORACLE_LAB_LLM_SEED", "")
     settings = Settings(_env_file=None)
     assert settings.llm_api_key is None
+    assert settings.llm_temperature is None
+    assert settings.llm_seed is None
 
 
 def test_api_key_is_omitted_from_logs_and_snapshots(
@@ -74,6 +80,8 @@ def test_api_key_is_omitted_from_logs_and_snapshots(
     assert set(settings.redacted_snapshot()) == {
         "llm_provider",
         "llm_model",
+        "llm_temperature",
+        "llm_seed",
         "llm_base_url",
         "llm_key_configured",
         "log_level",

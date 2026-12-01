@@ -1,10 +1,11 @@
 """LLM Test Oracle Reliability Lab.
 
-Foundation package for a pipeline that will later generate, execute, and
-evaluate unit-test oracles produced by a language model.
+Research package for generating, and later executing and evaluating,
+unit-test oracles produced by a language model.
 
-This version validates data, loads configuration, and describes the public
-sample tasks. It does not call a model, run generated tests, or score oracles.
+This version can ask a configured model for structured tests and validate
+the response. It does not run generated tests or score oracles. Importing
+the package does not call a model.
 """
 
 from oracle_lab.models import (

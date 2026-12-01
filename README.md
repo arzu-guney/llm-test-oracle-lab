@@ -1,6 +1,6 @@
 # LLM Test Oracle Reliability Lab
 
-Status: **sample projects and reference behaviour (0.1.0)**. This repository does not call a language model, run generated tests, or report experimental metrics. The method is not scientifically validated. No LLM experiment has been conducted.
+Status: **test generation from allow-listed context (0.1.0)**. A configured model can be asked for structured pytest cases. Those cases are validated and stored. They have not been verified as correct. Test execution is not implemented. Independent oracle evaluation is not implemented. No research accuracy result is claimed. The method is not scientifically validated.
 
 Personal research prototype for studying a PhD direction: the reliability of test oracles that a language model writes for code. It is not an official King's College London project.
 
@@ -34,11 +34,11 @@ flowchart LR
 ```
 
 1. Load a `ProgrammingTask`: a small Python project path plus a specification path. Two public tasks are available from `oracle_lab.tasks.public_tasks`.
-2. Ask a provider adapter for a test suite. **Not implemented.**
-3. Validate the response into a `GeneratedTestSuite`. Source is parsed, not executed. **Schema implemented. Provider not implemented.**
+2. Ask the configured provider for JSON tests, using only the files selected by `generation_paths`. **Implemented** for the OpenAI chat-completions adapter.
+3. Validate the response into a `GeneratedTestSuite`. Source is parsed with `ast.parse` and is not executed. **Implemented.** A suite that validates is not a correct suite.
 4. Execute the suite in a container sandbox. **Not implemented.** See [docker/README.md](docker/README.md).
 5. Compare each generated oracle with independent reference behaviour. **Not implemented.**
-6. Store an `ExperimentResult` and the raw inputs and outputs it points at. **Schema implemented. Writer not implemented.**
+6. Store an `ExperimentResult` and the raw inputs and outputs it points at. **Schema implemented. Writer not implemented.** A generation run writes its own `run.json` under `experiments/runs/`.
 
 Stages exchange these Pydantic records. They do not share a live object graph, so a later provider, runner, or evaluator can be replaced without changing the records.
 
@@ -46,8 +46,8 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | --- | --- |
 | `src/oracle_lab/models.py` | Record contract and validation rules |
 | `src/oracle_lab/config.py` | Environment configuration, with secrets excluded from snapshots |
-| `src/oracle_lab/llm/` | Future provider adapter |
-| `src/oracle_lab/generation/` | Future prompt and response handling |
+| `src/oracle_lab/llm/` | OpenAI adapter. Returns message text and does not execute it |
+| `src/oracle_lab/generation/` | Prompt template `v1`, response checks, and artefact storage |
 | `src/oracle_lab/execution/` | Future isolated runner. The current function refuses to run code |
 | `src/oracle_lab/evaluation/` | Future comparison against reference behaviour |
 | `src/oracle_lab/reporting/` | Future preservation of raw artefacts |
@@ -67,7 +67,7 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | Package layout, pytest, Ruff, CI | Implemented |
 | Pydantic records for the six pipeline artefacts | Implemented |
 | Environment configuration without embedded credentials | Implemented |
-| LLM generation | Not implemented |
+| LLM generation from the allow-list | Implemented. Assertions are not verified |
 | Sample projects, specifications, and reference scenarios | Implemented |
 | Intentional faulty variants, checked by repository tests | Implemented |
 | Test execution, including container isolation | Not implemented |
@@ -112,7 +112,7 @@ These implementations are candidate reference behaviour. The repository tests ch
 
 ## Reference data stays separate from generation context
 
-Future test generation is not implemented. The allow-list it will have to use is already fixed:
+Generation reads only this allow-list. It does not walk the repository:
 
 | Condition | Files a generator may read |
 | --- | --- |
@@ -144,13 +144,58 @@ python -m ruff format --check .
 python -m pytest
 ```
 
-`python -m pytest` runs the foundation tests and the deterministic reference checks. It does not call a model.
+`python -m pytest` runs the foundation tests, the deterministic reference checks, and the generation tests. The generation tests use a fake provider. They do not call a model and they do not need an API key.
+
+A live generation run needs the variables below and writes a new directory under `experiments/runs/`. That directory is gitignored.
+
+```bash
+python -m oracle_lab generate --task ecommerce --condition specification_only
+python -m oracle_lab generate --task booking --condition specification_only
+python -m oracle_lab generate --task ecommerce --condition specification_and_implementation
+python -m oracle_lab generate --task booking --condition specification_and_implementation
+```
+
+`ecommerce` and `booking` are aliases for `ecommerce-pricing` and `booking-validation`. The command prints the task, model, condition, number of cases, output directory, and validation status. `validated` means the response matched the schema. It does not mean the tests are correct. A provider or schema failure still leaves `run.json`, returns exit code 1, and does not invent a suite.
 
 ## Configuration
 
-Settings use the `ORACLE_LAB_` prefix. See `.env.example`. There is no settings object at import time.
+Settings use the `ORACLE_LAB_` prefix. See `.env.example`. There is no settings object at import time, and the model name is not a constant in the source.
 
-`Settings.redacted_snapshot()` is the mapping that may be logged or stored on an `ExperimentResult`. It records whether a key is configured. It does not record the key. `model_dump()` also excludes the key field.
+| Variable | Role |
+| --- | --- |
+| `ORACLE_LAB_LLM_PROVIDER` | Must be `openai` for a live run. Tests leave it `unset` |
+| `ORACLE_LAB_LLM_MODEL` | Model id sent to the provider. Required for a live run |
+| `ORACLE_LAB_LLM_API_KEY` | Read from the environment only. Never written to artefacts |
+| `ORACLE_LAB_LLM_BASE_URL` | Optional `http` or `https` endpoint, with no embedded credentials |
+| `ORACLE_LAB_LLM_TEMPERATURE` | Optional sampling temperature from 0 to 2. Blank means omit it |
+| `ORACLE_LAB_LLM_SEED` | Optional non-negative seed. Blank means omit it |
+| `ORACLE_LAB_EXPERIMENTS_DIR` | Relative directory for run artefacts. Default `experiments` |
+
+`Settings.redacted_snapshot()` is the mapping stored on a generation run and allowed on an `ExperimentResult`. It records whether a key is configured. It does not record the key. `model_dump()` also excludes the key field.
+
+## Generation pipeline
+
+`python -m oracle_lab generate` loads the task, selects a condition, builds prompt template `v1`, and calls the OpenAI adapter with a JSON schema. The schema names the same fields as `GeneratedTestCase`. Local validation is stricter than that schema: identifiers, sizes, one function per test, `ast.parse`, and the task's public API.
+
+The two conditions differ only by the files placed in the prompt:
+
+- `specification_only` sends the public specification, the task's public signatures, and the generation instructions.
+- `specification_and_implementation` sends those plus the one allow-listed implementation file.
+
+Neither condition sends `reference_oracles/`, expected-output catalogues, fault descriptions, faulty implementations, repository tests, or this README. The prompt tells the model: "Do not assume that an implementation is correct simply because it produces a particular result. Expected outcomes should follow the stated requirements."
+
+Each attempt gets a new directory, `experiments/runs/<timestamp>-<task>-<condition>-<token>/`, and is not overwritten:
+
+| File | Contents |
+| --- | --- |
+| `prompt.txt` | System and user messages, including the allow-listed files |
+| `raw_response.txt` | Provider message, written only when a message arrived. Separate from the suite |
+| `suite.json` | Validated `GeneratedTestSuite`. Written only after validation succeeds |
+| `run.json` | Task, condition, prompt version, provider, model, non-secret settings, paths, and validation outcome |
+
+If the configured key appears in text that would be stored, the stored copy replaces it with `[redacted]`. A prompt that already contains the key is refused before a directory is created. If the selected model rejects structured JSON output, the adapter raises and does not substitute a made-up suite.
+
+Parsing uses `ast.parse`. That is a syntax check. It does not import, compile, or execute the generated source, and it does not make an assertion true.
 
 ## Safety
 
@@ -158,7 +203,9 @@ Generated model output is untrusted input.
 
 - Do not execute generated Python on the host. `execute_generated_suite` raises `NotImplementedError` and does not compile or run its arguments.
 - A future runner must start the sandbox image with network disabled, memory and process limits, a non-root user, a read-only root filesystem, dropped capabilities, and no mounted credentials or Docker socket. The Dockerfile only creates that user and prints a placeholder. It is not the runner.
-- Validating a test parses it with `ast.parse`. Parsing does not make the source safe to import or execute. Imports of any module are still untrusted.
+- Validating a test parses it with `ast.parse`. Parsing is not a security sandbox and does not make the source safe to import or execute. The generator additionally rejects imports outside a small allow-list for the selected task. That check is not a sandbox either.
+- Generated tests have not been verified as correct. Test execution is not implemented. Independent oracle evaluation is not implemented. No accuracy, pass rate, or fault-detection result is claimed.
+- The provider adapter is the only network client. Generation tests replace it. A missing key, a provider error, malformed JSON, a schema failure, or a syntax failure is reported. None of those paths invent tests.
 - `.env` is gitignored. `.env.example` contains empty placeholders.
 - Do not log `ValidationError` values raised while loading settings. Pydantic includes the rejected input, and that input might be a credential.
 - Experiment snapshots reject secret-like keys and values that use common credential prefixes. Rejection errors do not echo the value. Raw prompts and raw responses are file paths, not fields on the suite.
@@ -167,7 +214,7 @@ Generated model output is untrusted input.
 
 - **Src layout.** `oracle_lab` is imported from `src` so tests exercise the package rather than a loose script.
 - **Records are the API.** Each stage's package is independently replaceable. Unfinished stages fail closed instead of returning an empty success.
-- **No provider SDK in the foundation.** CI installs the package, Ruff, and pytest. It does not need an API key.
+- **The OpenAI SDK is confined to the adapter.** CI installs it with the package. Tests inject a fake client, so CI does not need an API key.
 - **Raw artefacts stay files.** Provenance stores paths and a prompt version, not the prompt body or the provider payload, so a validated record is not a place to hide a key.
 - **Isolation is a recorded claim, not a default.** `isolation_enforced` defaults to false and the schema rejects the claim when the sandbox contract is missing or the attempt did not run.
 - **Paths in records are repository-relative.** Parent segments and absolute paths are rejected so a record cannot point outside the tree by accident.

@@ -27,6 +27,10 @@ htmlcov/
 results/**
 !results/.gitkeep
 
+# Generated prompts and model responses. The directory stays via .gitkeep.
+experiments/runs/**
+!experiments/runs/.gitkeep
+
 # Editor and OS files
 .idea/
 .vscode/
