@@ -1,8 +1,9 @@
 """Environment-backed configuration.
 
 Settings are read from process environment variables prefixed with
-``ORACLE_LAB_``, and from a ``.env`` file in the working directory when one
-exists. Nothing in this module embeds a credential.
+``ORACLE_LAB_``, and from the ``.env`` file at the repository root when one
+exists. An empty process variable does not hide a value in that file.
+Nothing in this module embeds a credential.
 
 Do not log a ``Settings`` instance with a standard model dump from a caller
 that might add fields later. Use ``redacted_snapshot`` or ``str(settings)``.
@@ -23,6 +24,8 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+
+_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 _REDACTED_KEYS = (
     "llm_provider",
@@ -60,8 +63,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="ORACLE_LAB_",
-        env_file=".env",
+        env_file=_ENV_FILE,
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
         case_sensitive=False,
     )
@@ -144,5 +148,5 @@ class Settings(BaseSettings):
 
 
 def load_settings() -> Settings:
-    """Load settings from the environment and an optional ``.env`` file."""
+    """Load settings from the environment and the repository ``.env`` file."""
     return Settings()

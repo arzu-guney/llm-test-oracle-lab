@@ -1,5 +1,7 @@
 """Configuration tests. No test in this module requires a real API key."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -128,6 +130,26 @@ def test_invalid_bounds_and_credential_urls_are_rejected(
     monkeypatch.setenv("ORACLE_LAB_LLM_BASE_URL", "file:///tmp/local")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_repository_env_file_supplies_a_key_when_the_shell_value_is_empty(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ORACLE_LAB_LLM_PROVIDER=gemini\n"
+        "ORACLE_LAB_LLM_MODEL=configured-model\n"
+        "ORACLE_LAB_LLM_API_KEY=sk-from-dotenv\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ORACLE_LAB_LLM_API_KEY", "")
+    settings = Settings(_env_file=env_file)
+    assert settings.llm_provider == "gemini"
+    assert settings.llm_model == "configured-model"
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "sk-from-dotenv"
+    assert "sk-from-dotenv" not in repr(settings)
+    assert settings.redacted_snapshot()["llm_key_configured"] == "true"
 
 
 def test_load_settings_uses_the_process_environment(

@@ -98,7 +98,7 @@ source .venv/bin/activate
 python -m pip install -e ".[dev]"
 ```
 
-Copy `.env.example` to `.env` only when a later stage needs a provider. Leave the key blank until then. Tests and CI do not read a real key.
+Local credentials belong in `.env` at the repository root, copied from `.env.example`. Put the Gemini key on the `ORACLE_LAB_LLM_API_KEY=` line in that file. The loader reads this file even when the shell's working directory is elsewhere. A blank `ORACLE_LAB_LLM_API_KEY` in PowerShell does not erase it. A non-empty shell variable still overrides the file for that window. `.env` is gitignored. Tests pass `_env_file=None` and do not read it.
 
 ## Sample projects
 
