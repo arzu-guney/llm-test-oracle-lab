@@ -2,7 +2,7 @@
 
 Status: **generation, isolated execution, and a small pilot evaluator (0.1.0)**. A configured model can be asked for structured pytest cases. A validated suite can be run in Docker against the reference implementation and the registered faults. A pass on the reference does not prove an oracle is correct. Detecting a known fault is evidence only about that fault. No statistically significant result is claimed, and the method is not scientifically validated.
 
-Personal research prototype for studying a PhD direction: the reliability of test oracles that a language model writes for code. It is not an official King's College London project.
+Independent research prototype for studying a PhD direction: the reliability of test oracles that a language model writes for code.
 
 ## Research motivation
 

@@ -1,6 +1,6 @@
 # Small pilot: Gemini-generated test oracles
 
-This note records one feasibility pilot. It is not an official King's College London result, and it is not a statistically significant experiment. The numbers below come from four saved runs. Each condition was generated once.
+This note records one independent preliminary research pilot. It is not a statistically significant experiment. The numbers below come from four saved runs. Each condition was generated once.
 
 ## 1. Research motivation and questions
 
