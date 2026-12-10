@@ -6,6 +6,8 @@ Status: **generation, isolated execution, and a small pilot evaluator (0.1.0)**.
 
 This repository is a personal technical project: an experimental testing pipeline for LLM-generated unit tests. It is an AI reliability prototype, not a finished product. The preliminary pilot does not establish general reliability.
 
+Personal research prototype for studying a PhD direction: the reliability of test oracles that a language model writes for code.
+
 ## Problem
 
 Language models can generate an implementation and the unit tests that are supposed to check it. A passing run only shows that the implementation agrees with the assertions in those tests. If an assertion encodes the wrong expected behaviour, a faulty program can pass and a correct program can fail. The generated code and the generated tests can contain the same mistake.
