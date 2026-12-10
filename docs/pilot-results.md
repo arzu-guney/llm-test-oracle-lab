@@ -1,8 +1,8 @@
 # Small pilot: Gemini-generated test oracles
 
-This note records one independent preliminary research pilot. It is not a statistically significant experiment. The numbers below come from four saved runs. Each condition was generated once.
+This note records one preliminary pilot evaluation of a personal technical project. The project is an AI reliability prototype and an experimental testing pipeline. The pilot is small, and it is not a statistically significant experiment. The numbers below come from four saved runs. Each condition was generated once.
 
-## 1. Research motivation and questions
+## 1. Problem and questions
 
 A language model can write both a program and the tests that are supposed to check it. A passing test only shows that the program and the assertion agree. If the assertion expects the wrong result, a faulty program can pass and a correct program can fail.
 
@@ -110,7 +110,7 @@ Fault detection also succeeded for every registered fault in every condition of 
 
 `accepted_as_validation` is true in each evaluation file because each suite had assertion-shaped statements and the reference run completed. The field does not mean the oracles are correct.
 
-## 9. Limitations and threats to validity
+## 9. Limitations
 
 - One generation attempt per condition. A second attempt could differ. No significance test is possible or claimed.
 - Two small, deterministic tasks and six hand-written faults. The result does not generalise to industrial systems.
@@ -149,7 +149,7 @@ docker build -t oracle-lab-sandbox:local -f docker/Dockerfile .
 
 Replace `<run-id>` with one of the four IDs above to repeat execution or evaluation on a saved suite. A new `generate` call creates a new directory. It does not replace these four runs. Set `ORACLE_LAB_LLM_PROVIDER`, `ORACLE_LAB_LLM_MODEL`, and `ORACLE_LAB_LLM_API_KEY` in the gitignored `.env` file. This pilot used provider `gemini` and model `gemini-3.5-flash-lite`.
 
-## 12. Next research steps
+## 12. Future improvements
 
 - Repeat each condition several times with a fixed temperature and seed, and report the spread.
 - Add faults that the current suites do not target, and report misses separately from detections.

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "llm-test-oracle-lab"
 version = "0.1.0"
-description = "Research prototype for assessing the reliability of LLM-generated test oracles."
+description = "Independent AI reliability prototype for examining LLM-generated unit tests and their expected results."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

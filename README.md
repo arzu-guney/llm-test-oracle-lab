@@ -1,16 +1,28 @@
-# LLM Test Oracle Reliability Lab
+# LLM Test Oracle Lab
+
+**An independent AI-assisted software testing and reliability project.**
 
 Status: **generation, isolated execution, and a small pilot evaluator (0.1.0)**. A configured model can be asked for structured pytest cases. A validated suite can be run in Docker against the reference implementation and the registered faults. A pass on the reference does not prove an oracle is correct. Detecting a known fault is evidence only about that fault. No statistically significant result is claimed, and the method is not scientifically validated.
 
-Independent research prototype for studying a PhD direction: the reliability of test oracles that a language model writes for code.
+This repository is a personal technical project: an experimental testing pipeline for LLM-generated unit tests. It is an AI reliability prototype, not a finished product. The preliminary pilot does not establish general reliability.
 
-## Research motivation
+## Problem
 
-Language models can generate an implementation and the unit tests that are supposed to check it. A passing run only shows that the implementation agrees with the assertions in those tests. If an assertion encodes the wrong expected behaviour, a faulty program can pass and a correct program can fail.
+Language models can generate an implementation and the unit tests that are supposed to check it. A passing run only shows that the implementation agrees with the assertions in those tests. If an assertion encodes the wrong expected behaviour, a faulty program can pass and a correct program can fail. The generated code and the generated tests can contain the same mistake.
 
-The oracle is the part of a test that decides expected behaviour. This lab is an experimental pipeline for studying that problem on small Python programs. It separates four artefacts that are easy to conflate: the specification, the generated test, the execution result, and an independent reference behaviour.
+The oracle is the part of a test that decides expected behaviour. The lab keeps four artefacts separate: the specification, the generated test, the execution result, and an independent reference behaviour.
 
-## Research questions
+## Goal
+
+Explore the reliability of LLM-generated unit tests and the expected results they assert. The implemented path is:
+
+**Requirements → LLM generation → Validation → Docker execution → Evaluation.**
+
+Validation checks the shape of a response. It does not decide that the assertions are right. Docker execution shows whether those assertions agree with the program under test. The pilot evaluator then compares one saved suite with a reference implementation and the registered faults for that task. Independent oracle-correctness verification, against the private scenario catalogue, is not fully implemented: `evaluate_oracles()` still fails closed.
+
+The two sample applications are e-commerce pricing and booking validation. Each suite can be generated from the specification alone, or from the specification plus one implementation file.
+
+## Questions the pipeline is built to investigate
 
 The pipeline is being built so these questions can be investigated. It does not answer them.
 
@@ -18,7 +30,7 @@ The pipeline is being built so these questions can be investigated. It does not 
 2. When those tests are executed, how often does a pass hide an incorrect oracle, and how often does a failure come from an over-constrained oracle rather than a faulty implementation?
 3. Which recorded properties of the task, the specification, and the model output are associated with those disagreements?
 
-## Planned pipeline
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -72,9 +84,41 @@ Stages exchange these Pydantic records. They do not share a live object graph, s
 | Intentional faulty variants, checked by repository tests | Implemented |
 | Isolated execution of a validated suite | Implemented. Assertions are still not verified |
 | Pilot fault-detection evaluation | Implemented. Counts come only from an actual run |
-| Experiment writer and any measured results | Writer not implemented. No live model result is stored in the repository |
+| Experiment writer and measured raw runs | Writer not implemented. Raw model runs are gitignored. A summary of four local runs is in [docs/pilot-results.md](docs/pilot-results.md) |
 
 A suite that passes the reference implementation is not a correct oracle. A fault-detection rate from this pilot describes only the registered faults that were eligible. It is not a statistically significant result and it does not generalise to industrial systems.
+
+## Technologies
+
+| Piece | Role |
+| --- | --- |
+| Python 3.11+ | Package language. The sandbox image is Python 3.11 |
+| pytest | Runs generated suites in Docker, and repository tests on the host |
+| Pydantic | Records passed between pipeline stages |
+| OpenAI SDK and Google GenAI SDK | Structured JSON generation. Neither provider is a fallback for the other |
+| Docker | Isolated execution. The image tag is local and is not pinned to a digest |
+| Ruff and GitHub Actions | Lint, format check, and tests. CI does not call a model or need an API key |
+
+## Preliminary pilot
+
+One Gemini model (`gemini-3.5-flash-lite`), two Python projects, two generation conditions, and one attempt per condition. The raw run directories are gitignored. The counts below come from the four saved runs and are written up in [docs/pilot-results.md](docs/pilot-results.md).
+
+| Observation | Result |
+| --- | --- |
+| Python sample projects | 2 |
+| Gemini runs | 4 |
+| Generated tests | 41 |
+| Reference passes | 41/41 |
+| Fault-condition comparisons | 12/12 |
+| Distinct registered faults | 6 |
+| Attempts per condition | 1 |
+
+12/12 means each of the six registered faults was distinguished in each of the two conditions. It is not an accuracy score, and it is not a claim that the oracles are correct.
+
+- A reference pass does not prove that an oracle is correct.
+- The pilot is small and is not statistically significant.
+- Independent oracle-correctness verification is not fully implemented.
+- These results do not establish general reliability.
 
 ## Installation
 
@@ -100,7 +144,7 @@ python -m pip install -e ".[dev]"
 
 Local credentials belong in `.env` at the repository root, copied from `.env.example`. Put the Gemini key on the `ORACLE_LAB_LLM_API_KEY=` line in that file. The loader reads this file even when the shell's working directory is elsewhere. A blank `ORACLE_LAB_LLM_API_KEY` in PowerShell does not erase it. A non-empty shell variable still overrides the file for that window. `.env` is gitignored. Tests pass `_env_file=None` and do not read it.
 
-## Sample projects
+## Two sample Python applications
 
 Two deterministic Python tasks are the subjects for later oracle experiments.
 
@@ -110,9 +154,9 @@ Two deterministic Python tasks are the subjects for later oracle experiments.
 
 These implementations are candidate reference behaviour. The repository tests check them against the specifications. That agreement is not a proof, and it is not the result of an LLM study.
 
-## Reference data stays separate from generation context
+## Two generation conditions
 
-Generation reads only this allow-list. It does not walk the repository:
+Reference catalogues stay out of the generation prompt. Generation reads only this allow-list. It does not walk the repository:
 
 | Condition | Files a generator may read |
 | --- | --- |
@@ -121,7 +165,7 @@ Generation reads only this allow-list. It does not walk the repository:
 
 `oracle_lab.tasks.generation_paths` returns those paths. It does not return `reference_oracles/`, the reference tests, expected-output catalogues, or fault descriptions. The default condition also leaves out the implementation source.
 
-The public specifications include the examples needed to state the rules, including £0, £80, £100, £100.01, and £200. This README is laboratory documentation and is not returned by `generation_paths`. The scenario files and faulty callables below are private:
+The public specifications include the examples needed to state the rules, including £0, £80, £100, £100.01, and £200. This README is project documentation and is not returned by `generation_paths`. The scenario files and faulty callables below are private:
 
 | Fault | Intentional difference | Distinguishing case |
 | --- | --- | --- |
@@ -301,7 +345,7 @@ Read the per-fault `outcome` and the detecting test ids before the rate. The rat
 
 The report records the run id, task, model, prompt version, generation condition, reference hash, fault ids, sandbox settings, timestamp, and the raw per-test statuses used in the counts.
 
-### Research integrity
+### Limits of a pilot measurement
 
 This evaluator is a small pilot instrument. It does not sample models, tasks, or faults widely enough to support a significance claim. It does not estimate how often model-written oracles are correct. It does not claim that the six registered faults represent faults in industrial systems. Counts in a report are observations of that run. If a report was not produced by running this command on a saved suite, it is not a result of this lab.
 
